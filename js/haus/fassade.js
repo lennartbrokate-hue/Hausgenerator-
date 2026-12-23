@@ -5,7 +5,7 @@
 // Wo beim Drucken Material über Luft liegt (Sturz, Fuge, Fensterbank), laufen die Kanten schräg zu (gekippt in geo.js):
 // So steigen alle Unterseiten unter 45° und brauchen keine Stützen.
 import { DRUCK as D } from '../params.js';
-import { poly2, rechteck, rechtecke, kreis2, union2, diff2, inter2, offset2, schiebe2, geoeffnet, istLeer, leer2, bounds2, huelle, lege, prisma, union3, diff3, stapel3, gekippt, EPS } from '../lib/geo.js';
+import { poly2, rechteck, rechtecke, kreis2, union2, diff2, inter2, offset2, schiebe2, geoeffnet, istLeer, leer2, bounds2, huelle, lege, prisma, union3, diff3, stapel3, stuecke3, gekippt, EPS } from '../lib/geo.js';
 import { textStraight } from '../lib/text.js';
 
 const ST = D.stufe, stufen = (x) => Math.round(x / ST);
@@ -76,8 +76,17 @@ function schattenbild(art, u, v, h, spiegel) {
   if (art === 'katze') return union2([k(0.27, 0, 0.24), p([[-0.27, 0], [0.27, 0], [0.2, 0.5], [-0.14, 0.62]]), k(0.19, -0.04, 0.72), p([[-0.22, 0.76], [-0.19, 1.0], [-0.05, 0.88]]), p([[0.13, 0.78], [0.12, 1.0], [-0.02, 0.88]]), p([[0.2, 0], [0.46, 0], [0.56, 0.2], [0.44, 0.22], [0.38, 0.12], [0.2, 0.13]])]);
   if (art === 'topf') return union2([p([[-0.17, 0], [0.17, 0], [0.23, 0.32], [-0.23, 0.32]]), p([[-0.05, 0.3], [0.05, 0.3], [0.05, 0.6], [-0.05, 0.6]]), k(0.15, -0.17, 0.55), k(0.16, 0.16, 0.58), k(0.18, 0, 0.8), p([[-0.05, 0.42], [-0.2, 0.5], [-0.12, 0.62], [0.12, 0.62], [0.2, 0.5], [0.05, 0.42]])]);
   if (art === 'lampe') return union2([rechteck(u - 0.42, v - 0.34 * h, u + 0.42, v + 1), p([[-0.09, -0.32], [0.09, -0.32], [0.3, -0.62], [-0.3, -0.62]]), k(0.09, 0, -0.62)]);
+  // Weihnachten: Tannenbaum mit Topf, Stern am Faden, Schwibbogen mit Kerzen
+  if (art === 'baum') return union2([p([[-0.1, 0], [0.1, 0], [0.13, 0.16], [-0.13, 0.16]]), ...[[0.14, 0.42, 0.36], [0.36, 0.33, 0.3], [0.56, 0.23, 0.32]].map(([y, w, t]) => p([[-w, y], [w, y], [0.02, y + t], [-0.02, y + t]])), stern(u, v + 0.92 * h, 0.12 * h)]);
+  if (art === 'stern') return union2([rechteck(u - 0.4, v - 0.34 * h, u + 0.4, v + 1), stern(u, v - 0.56 * h, 0.3 * h)]);
+  if (art === 'bogen') { // v = Fensterbank, h = Breite des Bogens
+    const R = h / 2, B = diff2(inter2(diff2(kreis2(R, u, v, 48), kreis2(R - 1.0, u, v, 40)), rechteck(u - h, v, u + h, v + h)), rechteck(u - 0.01, v - 9, u + 0.01, v - 8)), L = [B, rechteck(u - R - 0.5, v - 1, u + R + 0.5, v + 1.0)], n = h > 13 ? 5 : 3;
+    for (let i = 0; i < n; i++) { const w = Math.PI * (0.5 + ((i - (n - 1) / 2) / n) * 0.86), x = u + Math.cos(w) * (R - 0.5), y = v + Math.sin(w) * (R - 0.5); L.push(rechteck(x - 0.42, y, x + 0.42, y + 1.9)); }
+    return union2(L);
+  }
   return leer2();
 }
+const stern = (x, y, r) => poly2([Array.from({ length: 10 }, (_, i) => { const w = Math.PI / 2 + (i * Math.PI) / 5, q = i & 1 ? r * 0.46 : r; return [x + q * Math.cos(w), y + q * Math.sin(w)]; })]);
 function gardine(o) {
   // seitlich geraffte Vorhänge
   const l = o.u - o.b / 2, b = o.b, h = o.h, f = [[0, 1.02], [0.36, 1.02], [0.3, 0.8], [0.19, 0.48], [0.15, 0.4], [0.2, 0.3], [0.24, -0.02], [0, -0.02]];
@@ -148,7 +157,7 @@ function gefache(R, w, ebenen, offen) {
  */
 export function fassade(w, c) {
   const L = new Lagen(), U = union2([poly2([w.umriss]), ...(w.zusatz || []).map((q) => poly2([q]))]), len = w.len, zS = c.sockel;
-  const maske = (w.maske || []).map(([a, b, z]) => rechteck(a, -5, b, z)), fehlt = [];
+  const maske = (w.maske || []).map(([a, b, z, z0 = -5]) => rechteck(a, z0, b, z)), fehlt = [];
   const loch = union2((w.durchgang || []).map((q) => poly2([q])).concat((w.zapfen || []).map(([u, v]) => rechteck(u - 2.15, v - 1.05, u + 2.15, v + 1.05))));
 
   // Wintergarten: fast nur Glas
@@ -177,9 +186,10 @@ export function fassade(w, c) {
     const { S } = o, mat = matBei((o.v0 + o.v1) / 2), b2 = o.b / 2;
     if (o.a === 'tuer') {
       const griff = rechteck(o.u + b2 - 2.5, o.v0 + o.h * 0.42, o.u + b2 - 1.6, o.v0 + o.h * 0.42 + 2.2);
-      L.mulde('A', diff2(S, griff), 0, 0.4);
+      const gy = o.v0 + o.h * 0.79, kr = Math.min(2.7, o.b * 0.26), kranz = c.weihnacht && kr > 1.7 ? diff2(kreis2(kr, o.u, gy, 28), kreis2(kr - 1.15, o.u, gy, 20)) : leer2(); // Weihnachtskranz auf dem Türblatt
+      L.mulde('A', diff2(S, union2([griff, kranz])), 0, 0.4);
       const gb = Math.max(3, o.b * 0.52), gu = o.u, g0 = o.v0 + o.h * 0.58, g1 = o.v1 - 2.0;
-      const G = diff2(rechteck(gu - gb / 2, g0, gu + gb / 2, g1), rechtecke([...(gb > 5.6 ? [[gu - 0.45, g0 - 1, gu + 0.45, g1 + 1]] : []), ...(g1 - g0 > 6 ? [[gu - 9, (g0 + g1) / 2 - 0.45, gu + 9, (g0 + g1) / 2 + 0.45]] : [])]));
+      const G = diff2(rechteck(gu - gb / 2, g0, gu + gb / 2, g1), istLeer(kranz) ? rechtecke([...(gb > 5.6 ? [[gu - 0.45, g0 - 1, gu + 0.45, g1 + 1]] : []), ...(g1 - g0 > 6 ? [[gu - 9, (g0 + g1) / 2 - 0.45, gu + 9, (g0 + g1) / 2 + 0.45]] : [])]) : offset2(kranz, 0.25, 'Round'));
       if (g1 - g0 > 3) { L.mulde('A', G, 0.4, 0.8); L.mulde('I', G, 0, 0.8); }
       const f0 = o.v0 + 1.8, f1 = g0 - 1.4, fm = (f0 + f1) / 2; if (f1 - f0 > 5) L.mulde('A', rechtecke([[gu - gb / 2, f0, gu + gb / 2, fm - 0.55], [gu - gb / 2, fm + 0.55, gu + gb / 2, f1]]), 0.4, 0.8);
       if (mat !== 'fachwerk') { const R0 = rechteck(o.u - b2 - 1.3, o.v0, o.u + b2 + 1.3, o.v1 + 1.3); L.erhaben(diff2(R0, S), 0, 0.4); rand.push(R0); }
@@ -195,11 +205,14 @@ export function fassade(w, c) {
       // innen: Vorhänge etwas dicker, Schattenbilder ganz dick, einzelne Fenster gedämpft
       const z = c.rnd(), z2 = c.rnd(), z3 = c.rnd(), matt = z > 0.86; let bild = leer2();
       if (c.bilder && o.a !== 'rund' && o.h > 9 && o.b > 8) {
-        if (z2 < 0.17) bild = schattenbild('katze', o.u + (z3 - 0.5) * o.b * 0.35, o.v0, Math.min(6.4, o.h * 0.46), z3 > 0.5 ? 1 : -1);
+        if (c.weihnacht) { // im Advent: Baum in der Terrassentür, sonst Schwibbogen, Stern oder kleiner Baum
+          const br = Math.min(o.b * 0.8, 17); if (o.a === 'terrasse') bild = z2 < 0.7 ? schattenbild('baum', o.u + (z3 > 0.5 ? 1 : -1) * o.b * 0.22, o.v0, Math.min(o.h * 0.8, o.b * 0.9), 1) : leer2();
+          else if (z2 < 0.36 && br > 8.4 && o.h > br * 0.72) bild = schattenbild('bogen', o.u, o.v0, br, 1); else if (z2 < 0.68) bild = schattenbild('stern', o.u + (o.b > 9 ? (z3 > 0.5 ? 1 : -1) * o.b * 0.21 : 0), o.v1, Math.min(9.5, o.h * 0.68, o.b * 0.85), 1); else if (z2 < 0.88) bild = schattenbild('baum', o.u, o.v0, Math.min(9.5, o.h * 0.72), 1);
+        } else if (z2 < 0.17) bild = schattenbild('katze', o.u + (z3 - 0.5) * o.b * 0.35, o.v0, Math.min(6.4, o.h * 0.46), z3 > 0.5 ? 1 : -1);
         else if (z2 < 0.42) bild = schattenbild('topf', o.u + (z3 > 0.5 ? 1 : -1) * o.b * 0.2, o.v0, Math.min(6.6, o.h * 0.48), 1);
         else if (z2 < 0.55 && o.a !== 'terrasse') bild = schattenbild('lampe', o.u, o.v1, Math.min(8, o.h * 0.55), 1);
       }
-      const K = c.bilder && o.a !== 'rund' && z < 0.7 && o.b > 6 ? gardine(o) : leer2(), Q = geoeffnet(diff2(P, bild), 0.6);
+      const K = c.bilder && o.a !== 'rund' && z < 0.7 && o.b > 6 && !(c.weihnacht && !istLeer(bild)) ? gardine(o) : leer2(), Q = geoeffnet(diff2(P, bild), 0.6);
       L.mulde('I', inter2(Q, K), 0, 0.4); L.mulde('I', diff2(Q, K), 0, matt ? 0.4 : 0.8);
       const modern = c.fenster === 'eins';
       if (o.a === 'rund') { if (mat !== 'fachwerk') { const R0 = kreis2(o.b / 2 + 1.2, o.u, o.v0 + o.h / 2, 40); L.erhaben(diff2(R0, S), 0, 0.4); rand.push(R0); } else rand.push(kreis2(o.b / 2 + 1.5, o.u, o.v0 + o.h / 2, 40)); return; }
@@ -231,14 +244,23 @@ export function fassade(w, c) {
     const cap = 5, T = textStraight(nr, 'fira-xb', cap, 0, 0, 0.35); fehlt.push(...T.missing);
     if (!istLeer(T.cs)) {
       const [tx0, , tx1] = bounds2(T.cs), bb = tx1 - tx0 + 2.6, hh = cap + 2.6, v = Math.min(tuer.v0 + tuer.h * 0.7, tuer.v1 - hh / 2);
-      const passt = (u, vv) => u - bb / 2 > 1 && u + bb / 2 < len - 1 && !offen.some((o) => Math.abs(o.u - u) < (o.b + bb) / 2 + 1.5 && vv - hh / 2 < o.v1 + 1.6 && vv + hh / 2 > o.v0 - 1.6 && (o !== tuer || vv < tuer.v1 + hh / 2)) && !ladenFlaechen.some((q) => q[0] < u + bb / 2 + 0.4 && q[2] > u - bb / 2 - 0.4 && q[1] < vv + hh / 2 && q[3] > vv - hh / 2) && inter2(rechteck(u - bb / 2 - 1, vv - hh / 2, u + bb / 2 + 1, vv + hh / 2 + 1), U).area() > (bb + 2) * (hh + 1) - 0.1;
-      const orte = [[tuer.u + tuer.b / 2 + 2 + bb / 2, v], [tuer.u - tuer.b / 2 - 2 - bb / 2, v], [tuer.u, tuer.v1 + 2 + hh / 2]].filter(([u, vv]) => passt(u, vv));
+      const passt = (u, vv) => u - bb / 2 > 1 && u + bb / 2 < len - 1 && !offen.some((o) => Math.abs(o.u - u) < (o.b + bb) / 2 + 1.5 && vv - hh / 2 < o.v1 + 1.6 && vv + hh / 2 > o.v0 - 1.6 && (o !== tuer || vv < tuer.v1 + hh / 2)) && !ladenFlaechen.some((q) => q[0] < u + bb / 2 + 0.4 && q[2] > u - bb / 2 - 0.4 && q[1] < vv + hh / 2 && q[3] > vv - hh / 2) && inter2(rechteck(u - bb / 2 - 1, vv - hh / 2, u + bb / 2 + 1, vv + hh / 2 + 1), U).area() > (bb + 2) * (hh + 1) - 0.1 && !(w.frei || []).some((q) => { const x = q.map((a) => a[0]), y = q.map((a) => a[1]); return u + bb / 2 + 0.3 > Math.min(...x) && u - bb / 2 - 0.3 < Math.max(...x) && vv + hh / 2 + 0.3 > Math.min(...y) && vv - hh / 2 - 0.3 < Math.max(...y); });
+      const orte = [[tuer.u + tuer.b / 2 + 2 + bb / 2, v], [tuer.u - tuer.b / 2 - 2 - bb / 2, v], [tuer.u, tuer.v1 + 2 + hh / 2], ...[-3, -6].flatMap((dz) => [1, -1].map((e) => [tuer.u + e * (tuer.b / 2 + 2 + bb / 2), v + dz])), ...[4, 8, 12].flatMap((dx) => [1, -1].map((e) => [tuer.u + e * (tuer.b / 2 + 2 + bb / 2 + dx), v]))].filter(([u, vv]) => passt(u, vv));
       if (orte.length) {
         const [u, vv] = orte[0], Z = schiebe2(T.cs, u, vv), Sch = rechteck(u - bb / 2, vv - hh / 2, u + bb / 2, vv + hh / 2);
         L.erhaben(diff2(Sch, Z), 0, 0.4); L.mulde('I', offset2(Z, 0.35, 'Round'), 0, 1.2); rand.push(offset2(Sch, 0.2));
         c.nummerOk = true;
       }
     }
+  }
+
+  // ---------------------------------------------------------------- Lichterkette unter dem Dachrand: kleine Rauten, dünn wie die Scheiben
+  if (c.kette && !w.brand) {
+    const r = 1.0, L0 = [], gesperrt = union2([...offen.map((o) => offset2(o.S, 1.7)), ...maske, ...rand, ...ladenFlaechen.map((q) => rechteck(q[0] - 0.4, q[1] - 0.4, q[2] + 0.4, q[3] + 0.4)), ...(w.frei || []).map((q) => poly2([q])), offset2(loch, 1.2)]), innen = offset2(U, -(r + 0.7), 'Miter');
+    const kette = (P) => { let weit = 0; const l = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], q[1] - P[i][1])); for (const x of l) weit += x; const n = Math.max(1, Math.round(weit / 4.6)); for (let i = 0; i < n; i++) { let t = (weit * (i + 0.5)) / n; let j = 0; while (j < l.length - 1 && t > l[j]) t -= l[j++]; const a = P[j], b = P[j + 1], f = l[j] ? t / l[j] : 0; L0.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } };
+    for (const q of c.kettenlinien || []) kette(q);
+    const Rt = L0.map(([x, y]) => poly2([[[x - r, y], [x, y - r], [x + r, y], [x, y + r]]])).filter((q) => inter2(q, innen).area() > q.area() - 0.02 && istLeer(inter2(q, gesperrt)));
+    if (Rt.length) { const G = union2(Rt); L.mulde('A', G, 0, 0.8); L.mulde('I', inter2(G, rechteck(D.wand + 0.3, -99, len - D.wand - 0.3, 999)), 0, 0.8); rand.push(rechtecke(L0.map(([x, y]) => [x - r - 0.45, y - r - 0.45, x + r + 0.45, y + r + 0.45]))); } // gerade Ränder, damit Klinkerfugen daneben sauber enden
   }
 
   // ---------------------------------------------------------------- Mauerwerk, Bretter, Balken
@@ -275,7 +297,7 @@ export function wand3(f, r, kurz = [0, 0]) {
   for (let k = nA - 1; k >= 0; k--) { const p = P(diff2(ein(nA - k), f.A[k])); aussen.push({ P0: gekippt(p, -ST, boden + 0.1, fest), P1: p, z0: -(k + 1) * ST, z1: -k * ST, auf: true }); }
   let E = f.E; if (kurz[0] > 0 || kurz[1] > 0) { const g = offset2(U, -EPS * (nA + 2)); E = E.map((e) => inter2(e, g)); } else E = E.map((e) => inter2(e, offset2(f.U, -EPS * (nA + 2))));
   for (let k = 0; k < E.length; k++) { const p = P(E[k]); if (!p.length) break; aussen.push({ P0: p, P1: gekippt(p, ST, boden + 0.1), z0: k * ST, z1: (k + 1) * ST, auf: true }); }
-  let m; try { m = stapel3([...innen, { P0: P(U), P1: P(U), z0: -D0 + nI * ST, z1: -nA * ST }, ...aussen]); } catch (e) {
+  let m; try { m = stapel3([...innen, { P0: P(U), P1: P(U), z0: -D0 + nI * ST, z1: -nA * ST }, ...aussen]); if (stuecke3(m) > 1) throw new Error('Reliefstück ohne Verbindung'); } catch (e) {
     // seltener Fall mit verschränkten Umrissen: dasselbe Relief als 3D-Schnitt mit geraden Stufen
     m = diff3(prisma(U, -D0, 0), union3([...f.A.map((S, k) => prisma(S, -(k + 1) * ST, 1)), ...f.I.map((S, k) => prisma(S, -D0 - 1, -D0 + (k + 1) * ST))])); m = union3([m, ...E.map((S, k) => prisma(S, -0.2, (k + 1) * ST))]); wand3.ersatz = (wand3.ersatz || 0) + 1;
   }

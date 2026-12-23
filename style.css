@@ -48,7 +48,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .buehne { position: relative; min-width: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 18%, #f2f5f7 0%, #dfe6eb 58%, #cfd9e0 100%); }
 #three, #fassade { position: absolute; inset: 0; width: 100%; height: 100%; }
 #fassade svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
-#fassade .oe { cursor: grab; }
+#fassade .oe, #fassade .df { cursor: grab; }
 #fassade .oe.zieht { cursor: grabbing; }
 .buehne.nacht { background: #0d1119; }
 .buehne.nacht .spulenliste { background: rgba(22, 32, 42, .72); color: #e8edf1; }
@@ -174,6 +174,14 @@ button { cursor: pointer; touch-action: manipulation; }
 .trefferliste { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
 .trefferliste button { min-height: 44px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--sheet); text-align: left; font-size: 14.5px; line-height: 1.3; }
 .trefferliste button:hover { border-color: var(--marine); color: var(--marine); }
+/* Grundstück von oben: Nebengebäude verschieben */
+.grundstueck { margin: 0 0 10px; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: #eef1ea; }
+.grundstueck svg { display: block; width: 100%; height: auto; max-height: 320px; }
+.grundstueck .nb { cursor: grab; touch-action: none; }
+.grundstueck .nb.zieht { cursor: grabbing; opacity: .8; }
+.grundstueck p { margin: 0; padding: 7px 12px; background: var(--sheet); border-top: 1px solid var(--line); }
+.karte.an { border-color: var(--marine); }
+
 .lageplan { margin: 0 0 10px; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: #eef1ea; }
 .lageplan svg { display: block; width: 100%; height: auto; aspect-ratio: 1.12; touch-action: manipulation; }
 .lageplan .g { fill: #cfc6b8; stroke: #a89c8a; stroke-width: .15; cursor: pointer; }
@@ -186,6 +194,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .lageplan .pfeil.an { fill: var(--glut); }
 .lageplan .plantext { padding: 9px 12px; background: var(--sheet); border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
 .lageplan .plantext .btn { width: 100%; margin-top: 8px; }
+.lageplan .plantext .seg { align-items: center; margin: 8px 0 2px; } .lageplan .plantext .seg span { padding: 0 8px; font-weight: 500; }
 
 /* Ergebnis */
 .ergebnis h2 { margin: 20px 0 8px; font: 400 19px/1.2 var(--display); }

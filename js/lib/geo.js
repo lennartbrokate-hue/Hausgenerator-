@@ -108,6 +108,8 @@ export function geoeffnet(cs, w) {
 // ---------------------------------------------------------------------------
 // 3D
 // ---------------------------------------------------------------------------
+/** Schnittfläche eines Körpers in der Höhe z. */
+export const schnitt3 = (m, z) => track(m.slice(z));
 export const leer3 = () => track(wasm().Manifold.compose([]));
 /** Prisma aus der Fläche cs von z0 bis z1. */
 export function prisma(cs, z0, z1) {

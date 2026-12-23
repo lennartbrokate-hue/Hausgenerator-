@@ -3,12 +3,16 @@
 // Jedes Teil liegt in seiner Drucklage vor (steht oder liegt auf z = 0); lage ist die Matrix (spaltenweise, 16 Zahlen),
 // die es an seinen Platz am fertigen Haus bringt.
 import { DRUCK as D, HAUSFARBE, zufall } from '../params.js';
-import { rechteck, rechtecke, poly2, union2, diff2, offset2, prisma, quader, huelle, union3, diff3, lege, schiebe3, drehe3, istLeer, stuecke3, kasten3, ohneSplitter } from '../lib/geo.js';
+import { rechteck, rechtecke, poly2, union2, inter2, diff2, offset2, kreis2, prisma, quader, huelle, union3, diff3, lege, schiebe3, drehe3, istLeer, stuecke3, kasten3, ohneSplitter, schnitt3 } from '../lib/geo.js';
 import { bauplan, ort, wandhoehe, pfosten } from './plan.js';
+import { matrixVon } from './lage.js';
 import { gartenplan } from './garten.js';
 import { grundplatte } from './platte.js';
 import { fassade, wand3, eckstueck } from './fassade.js';
-import { kappe, dachplatte, plattenlage, federn, federring, frontUmriss, feldMitten } from './dach.js';
+import { kappe, dachplatte, plattenlage, federn, federring, frontUmriss, feldMitten, fensterlage, SCHNEE } from './dach.js';
+import { dachfenster } from './dachfenster.js';
+import { vordach, zaun, mauer, auto, GRENZMASS } from './zubehoer.js';
+import { KLICK } from './fenstermasse.js';
 
 const W = D.wand;
 const matrix = (U, V, N, O) => [...U, 0, ...V, 0, ...N, 0, ...O, 1];
@@ -26,14 +30,26 @@ function anliegend(P, w0, s, z0, z1) {
   return eckwaende(P, w0, s).some(([w, u]) => (w.frei || []).some((q) => { const us = q.map((c) => c[0]), vs = q.map((c) => c[1]); return u > Math.min(...us) - 0.5 && u < Math.max(...us) + 0.5 && z1 > Math.min(...vs) && z0 < Math.max(...vs); }));
 }
 
+/** Linie im Abstand ab unter einem Linienzug (Giebelrand), an den Ecken auf Gehrung. */
+function kettenlinien(P, ab) {
+  const Q = P.filter((q, i) => !i || Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) > 0.8), out = []; if (Q.length < 2) return [];
+  const n = Q.slice(1).map((q, i) => { const dx = q[0] - Q[i][0], dy = q[1] - Q[i][1], l = Math.hypot(dx, dy); return [dy / l, -dx / l]; }); // zeigt nach unten in die Wand
+  Q.forEach((q, i) => { const a = n[Math.max(0, i - 1)], b = n[Math.min(n.length - 1, i)], m = [a[0] + b[0], a[1] + b[1]], l = m[0] * a[0] + m[1] * a[1]; if (l < 0.3) return; out.push([q[0] + (m[0] / l) * ab, q[1] + (m[1] / l) * ab]); });
+  return out.length > 1 ? [out] : [];
+}
+
 /** Hauskörper: Wände mit Relief, Durchgänge, Federn fürs Dach und Stufen. Lage wie am fertigen Haus. */
-export function hauskoerper(P, G) {
+export function hauskoerper(P) {
   const { p, k } = P, waende = [], weg = [], dazu = [], flaechen = [], fehlt = [], nummer = { ok: !p.text.nummer.trim() };
   const ebenen = P.zF.slice(1, p.haus.g + 1), rnd = zufall(p.licht.wuerfel);
   const mitTuer = P.waende.find((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer'));
   for (const w of P.waende) {
     const an = w.anbau, c = { k, sockel: P.zF[0], grenze: an && an.art !== 'quer' ? null : P.zF[1], ebenen: an && an.art !== 'quer' ? [] : ebenen, unten: p.fassade.unten, oben: an && an.art !== 'quer' ? p.fassade.unten : p.fassade.oben, fenster: p.fassade.fenster, laeden: p.fassade.laeden && !an, nummer: w === mitTuer ? p.text.nummer : '', bilder: p.licht.gardinen, rnd };
     if (!an && p.haus.g === 1 && w.oben.every((q) => q[1] < 1)) c.oben = c.unten; // ohne Obergeschoss kein Wechsel des Materials
+    if (an && an.stock) { c.unten = c.oben = p.fassade.oben; c.sockel = -9; } if (w.brand) c.unten = c.oben = 'putz'; if (!an) { c.kette = p.winter.kette; c.weihnacht = p.winter.fenster; } else c.weihnacht = p.winter.fenster;
+    if (c.kette && w.oben) { // Lichterkette: Linie knapp unter dem Dachrand, bei Giebeln die Schrägen hinauf
+      const d = P.dach, ci = P.eigen(w.id), giebel = d.typ === 'kappe' && w.oben.some((q) => q[1] > 6), ab = 2.8; c.kettenlinien = giebel ? kettenlinien(w.oben.map(([u, z]) => [u, P.zT + z]), ab) : [[[2.2, P.zT + w.oben[0][1] - ab - (d.typ === 'platte' && ci === 0 ? d.o * d.t : 0)], [w.len - 2.2, P.zT + w.oben[w.oben.length - 1][1] - ab - (d.typ === 'platte' && ci === 0 ? d.o * d.t : 0)]]];
+    }
     const f = fassade(w, c); fehlt.push(...f.fehlt); if (c.nummerOk) nummer.ok = true;
     // Vorder- und Rückwand gehen über die Ecken, die Seitenwände enden kurz davor; Anbauten greifen ins Haupthaus ein
     const e = 0.6, kurz = !an ? (w.id === 'l' || w.id === 'r' ? [e, e] : [0, 0]) : w.lage === 'a' ? [0, 0] : w.lage === 'l' ? [-e, e] : [e, -e];
@@ -53,12 +69,15 @@ export function hauskoerper(P, G) {
   for (const A of P.anbauten) {
     if (A.art === 'quer') { if (A.tief > 9) fest.push(lege(federn({ ...A.d, a: A.tief / 2 }, 0), [P.R[A.seite].n[0], P.R[A.seite].n[1], 0], [P.R[A.seite].u[0], P.R[A.seite].u[1], 0], [0, 0, 1], [...ort(P.R[A.seite], (A.u0 + A.u1) / 2, A.tief / 2), P.zT])); continue; }
     const m = A.d.typ === 'platte' ? inPlatte(A.d, prisma(federring(A.d, 0), -0.8, D.plattenFeder)) : federn(A.d, 0); fest.push(anbauLage(P, A, m)); }
-  for (const s of G.stufen) { const a = ort(s.r, s.u0, -0.6), b = ort(s.r, s.u1, s.t); fest.push(quader(Math.min(a[0], b[0]), Math.min(a[1], b[1]), P.boden, Math.max(a[0], b[0]), Math.max(a[1], b[1]), s.z)); }
+  for (const A of P.anbauten) if (A.stock) { // Schräge unter dem Erker, wächst unter 45° aus der Wand
+    const r = P.R[A.seite], q = [[A.k0, 0], [A.unten, A.tief]].flatMap(([z, t]) => [A.u0, A.u1].map((u) => { const c = ort(r, u, t); return [c[0], c[1], z]; })), i = [A.k0 - 0.6, A.unten + 0.02].flatMap((z) => [A.u0, A.u1].map((u) => { const c = ort(r, u, -0.8); return [c[0], c[1], z]; })), o = [0, A.tief].flatMap((t) => [A.u0, A.u1].map((u) => { const c = ort(r, u, t); return [c[0], c[1], A.unten + 0.02]; })); fest.push(huelle([...q, ...i, ...o]));
+  }
+  for (const s of P.stufen) { const a = ort(s.r, s.u0, -0.6), b = ort(s.r, s.u1, s.t); fest.push(quader(Math.min(a[0], b[0]), Math.min(a[1], b[1]), P.boden, Math.max(a[0], b[0]), Math.max(a[1], b[1]), s.z)); }
   if (P.kabel) { // unten offener Ausschnitt, oben spitz und damit ohne Brücke
     const q = P.kabel, r = P.R[q.seite], h = D.kabel / 2; weg.push(lege(prisma(poly2([[[q.u - h, -9], [q.u + h, -9], [q.u + h, 3.2], [q.u, 3.2 + h], [q.u - h, 3.2]]]), -W - 2, 3), [r.u[0], r.u[1], 0], [0, 0, 1], [r.n[0], r.n[1], 0], [r.o[0], r.o[1], 0]));
   }
   let koerper = union3([...waende, ...dazu]); if (weg.length) koerper = diff3(koerper, union3(weg)); koerper = union3([koerper, ...fest]);
-  if (P.pfosten.length && G.stufen.length) koerper = diff3(koerper, prisma(rechtecke(P.pfosten.map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65])), P.boden - 1, Math.max(...G.stufen.map((q) => q.z)) + 0.5));
+  if (P.pfosten.length && P.stufen.length) koerper = diff3(koerper, prisma(rechtecke(P.pfosten.map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65])), P.boden - 1, Math.max(...P.stufen.map((q) => q.z)) + 0.5));
   return { koerper, flaechen, fehlt, nummerOk: nummer.ok };
 }
 
@@ -69,14 +88,16 @@ function anbauAchsen(P, A) {
 }
 const anbauLage = (P, A, m) => { const q = anbauAchsen(P, A); return lege(m, q.X, q.Y, [0, 0, 1], q.O); };
 
-/** Scheibe einer Gaubenfront, liegend (Rückseite auf dem Druckbett). */
-function gaubenfront(G, art) {
+/** Scheibe einer Gaubenfront, liegend (Rückseite auf dem Druckbett). Rippen an den Seiten klemmen sie in der Tasche fest (Luft dort 0,15 mm). */
+export function gaubenfront(G, art, rippe = KLICK.rippe, punkte = 0) {
   const giebel = G.art === 'sattel', dick = 2.0, F = poly2([frontUmriss(G)]), h = G.feld / 2, z0 = G.z0 - 0.4, oben = G.z0 + G.hw, S = rechteck(-h + 1.4, z0 + 1.8, h - 1.4, oben - (giebel ? 0.2 : 1.7)), b = G.feld - 2.8, H = oben - (giebel ? 0.2 : 1.7) - z0 - 1.8, fr = 0.8, st = [];
   const sp = art === 'eins' || b < 6 ? 1 : 2, rz = art === 'sprossen' && H > 9 ? 3 : art === 'kreuz' && H > 7.5 ? 2 : 1;
   for (let i = 1; i < sp; i++) { const x = -h + 1.4 + (b * i) / sp; st.push([x - 0.5, -99, x + 0.5, 99]); }
   for (let i = 1; i < rz; i++) { const y = z0 + 1.8 + (rz === 2 ? H * 0.62 : (H * i) / rz); st.push([-99, y - 0.5, 99, y + 0.5]); }
   const Q = diff2(offset2(S, -fr), rechtecke(st)), roh = giebel ? prisma(F, 0, dick) : huelle([-h, h].flatMap((x) => [[x, z0, 0], [x, z0, dick], [x, oben - dick, 0], [x, oben, dick]]));
-  return { m: schiebe3(diff3(roh, union3([prisma(S, dick - 0.4, dick + 1), prisma(Q, 0.8, dick + 1)])), 0, -z0, 0), z0, dick, F, S, Q };
+  const seite = giebel ? H + 1.8 : oben - dick - z0, rip = [0.22, 0.78].flatMap((f) => [-1, 1].map((e) => { const y = z0 + seite * f, x = e * (h - 0.3), a = e * (h + rippe); return huelle([[x, y - 0.6, 0], [x, y + 0.6, 0], [x, y - 0.6, dick], [x, y + 0.6, dick], ...[0.5, dick].flatMap((z) => [[a, y - 0.2, z], [a, y + 0.2, z]])]); }));
+  const kern = diff3(roh, union3([prisma(S, dick - 0.4, dick + 1), prisma(Q, 0.8, dick + 1)])), mark = punkte ? prisma(union2(Array.from({ length: punkte }, (_, i) => kreis2(0.55, -h / 2 + 0.85 + (i - (punkte - 1) / 2) * 1.5, z0 + 1.8 + H * 0.29, 20))), 0.7, 1.4) : null;
+  return { m: schiebe3(union3([kern, ...(rippe > 0 ? rip : []), ...(mark ? [mark] : [])]), 0, -z0, 0), z0, dick, F, S, Q };
 }
 
 function balkon(q) {
@@ -98,62 +119,66 @@ function carport(A) {
   return { m: union3(m), h };
 }
 
-/** Alle Teile des Modells. Ergebnis: { P, G, teile, flaechen, hinweise }. */
+/** Beide Farben eines Dachs als ein Körper. Der dünne Steg an der Farbgrenze z verhindert, dass dort eine Naht ohne Dicke bleibt. */
+function ausEinemGuss(unten, oben, z) {
+  const F = inter2(schnitt3(unten, z - 0.01), schnitt3(oben, z + 0.01)); return union3([unten, oben, ...(istLeer(F) ? [] : [prisma(F, z - 0.05, z + 0.05)])]);
+}
+
+/** Alle Teile des Modells. Ergebnis: { P, G, teile, bauten, hinweise }; bauten = je Gebäude { P, T, id, flaechen }. */
 export function baue(p) {
-  const P = bauplan(p), G = gartenplan(P), hin = P.hinweise, teile = [], f = p.farben, dazu = (t) => { if (t.stuecke === 1) t.m = ohneSplitter(t.m); teile.push(t); return t; };
-  const farbe = (x) => (x === 'haus' ? HAUSFARBE.id : x === 'dach' ? f.dach : x);
-  const H = hauskoerper(P, G);
-  if (H.fehlt.length) hin.push({ art: 'warn', text: `Diese Zeichen gibt es in der Schrift nicht: ${[...new Set(H.fehlt)].join(' ')}` });
-  if (!H.nummerOk) hin.push({ art: 'warn', text: P.waende.some((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer')) ? 'Neben der Haustür ist kein Platz für die Hausnummer.' : 'Die Hausnummer sitzt neben der Haustür, hier fehlt aber eine Haustür.' });
-  dazu({ id: 'haus', gruppe: 'haus', name: 'Haus', farbe: HAUSFARBE.id, m: schiebe3(H.koerper, 0, 0, -P.boden), lage: matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, P.boden]), stuecke: 1 });
+  const P = bauplan(p), G = gartenplan(P), hin = P.hinweise, teile = [], bauten = [], f = p.farben, schnee = p.winter.schnee, warn = (text) => { if (!hin.some((h) => h.text === text)) hin.push({ art: 'warn', text }); };
+  const farbe = (x) => (x === 'haus' ? HAUSFARBE.id : x === 'dach' ? f.dach : x), gruppe = (x) => (x === 'haus' ? 'weiss' : x === 'dach' ? 'dach' : 'extra'), dazu = (t) => { if (t.stuecke === 1 && !t.ganz) t.m = ohneSplitter(t.m); teile.push(t); return t; }; // ganz: beide Farben eines Dachs als ein Körper
 
-  // ---------------------------------------------------------------- Dach des Haupthauses
-  const d = P.dach, q0 = d.dreh % 4, lageDach = dreh4(q0, [0, 0, P.zT]);
-  let kamin = null;
-  if (p.schornstein.an) {
-    const wx = -P.L / 2 + p.schornstein.x * P.L, wy = -P.B / 2 + p.schornstein.y * P.B, [cx, cy] = [[wx, wy], [wy, -wx], [-wx, -wy], [-wy, wx]][q0], b = Math.max(6.4, 0.95 * P.k), t = Math.max(5.4, 0.62 * P.k), quer = q0 % 2 === 1;
-    const kb = quer ? t : b, kt = quer ? b : t, first = d.typ === 'kappe' ? d.hf : (cy + d.b) * d.t + d.dick;
-    const lx = d.typ === 'kappe' ? Math.max(4, (d.xaussen ? d.a - (d.hf - d.c0) / d.t * 0.35 : d.a - W - 2) - kb / 2) : d.a - 4 - kb / 2, x = Math.min(Math.max(cx, -lx), lx), y = Math.min(Math.max(cy, -d.b + kt / 2 + 3), d.b - kt / 2 - 3);
-    const hoehe = d.typ === 'kappe' ? Math.min(d.hf + Math.max(4, 0.55 * P.k), Math.min(...d.aussen.map((g) => g.z0 - (Math.max(0, Math.abs(y) - kt / 2) - g.r0) * g.t)) + 2.6 * P.k) : first + Math.max(6, 0.9 * P.k);
-    kamin = { x, y, b: kb, t: kt, hoch: hoehe };
-  }
-  if (d.typ === 'kappe') dazu({ id: 'dach', gruppe: 'dach', name: 'Dach', farbe: f.dach, m: kappe(d, { gauben: P.gauben, kamin }), lage: lageDach, stuecke: 1 });
-  else { const L = plattenlage(d); dazu({ id: 'dach', gruppe: 'dach', name: 'Dach', farbe: f.dach, m: dachplatte(d, { kamin }), lage: mal(lageDach, matrix(L.U, L.V, L.N, L.O)), stuecke: 1 }); }
+  /** Teile eines Gebäudes; nr = 0 ist das Haupthaus. */
+  const gebaeude = (B, nr, T) => {
+    const X = nr ? `-n${nr}` : '', TM = nr ? matrixVon(T) : null, setze = (M) => (TM ? mal(TM, M) : M), nm = (a, b) => (nr ? (b ? `${b} ${B.name}` : B.name) : a), stueck = (t) => dazu({ ...t, id: t.id + X, lage: setze(t.lage), bau: nr });
+    // Dach mit Schnee: zwei Körper aus einem Guss, unten Dachfarbe, darüber Schnee
+    const dach = (t, m) => { if (!m.unten) return stueck({ ...t, m, stuecke: 1 }); m = { unten: ohneSplitter(m.unten), schnee: ohneSplitter(m.schnee) }; const a = stueck({ ...t, m: m.unten, stuecke: 0, wechsel: t.wechsel }); stueck({ ...t, id: `${t.id}-schnee`, name: `Schnee ${t.name}`, gruppe: 'schnee', dunkel: !!B.dunkel, farbe: f.schnee, m: m.schnee, ganz: ohneSplitter(ausEinemGuss(m.unten, m.schnee, t.wechsel)), stuecke: 1, wechsel: t.wechsel, auf: a.id }); return a; };
+    if (B.dach) {
+      const H = hauskoerper(B); if (H.fehlt.length) warn(`Diese Zeichen gibt es in der Schrift nicht: ${[...new Set(H.fehlt)].join(' ')}`);
+      if (!H.nummerOk) warn(B.waende.some((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer')) ? 'Neben der Haustür ist kein Platz für die Hausnummer.' : 'Die Hausnummer sitzt neben der Haustür, hier fehlt aber eine Haustür.');
+      const h = stueck({ id: 'haus', gruppe: 'haus', name: nm('Haus'), farbe: HAUSFARBE.id, m: schiebe3(H.koerper, 0, 0, -B.boden), lage: matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, B.boden]), stuecke: 1, haus: true }); bauten.push({ P: B, T: nr ? T : null, id: h.id, flaechen: H.flaechen });
 
-  // ---------------------------------------------------------------- Dächer der Anbauten
-  P.anbauten.forEach((A, i) => {
-    if (A.art === 'quer') return;
-    const q = anbauAchsen(P, A), M = matrix(q.X, q.Y, [0, 0, 1], q.O), name = { anbau: 'Dach Anbau', garage: 'Dach Garage', winter: 'Dach Wintergarten' }[A.art], weiss = A.winter, L = A.d.typ === 'platte' ? plattenlage(A.d) : null;
-    const t = dazu({ id: `dach-a${i}`, gruppe: weiss ? 'weiss' : 'dach', name, farbe: weiss ? HAUSFARBE.id : f.dach, m: L ? dachplatte(A.d, { glas: weiss }) : kappe(A.d, { start: 11 + i }), lage: L ? mal(M, matrix(L.U, L.V, L.N, L.O)) : M, stuecke: 1, anbau: A });
-    if (weiss && A.d.glasfelder) t.front = { ...A.d.glasfelder, z0: 0 };
-  });
+      const d = B.dach, lageDach = dreh4(d.dreh, [0, 0, B.zT]), kamin = B.kamin, ab = d.knick ? Math.ceil((d.knick.z + 0.4) / 0.2) * 0.2 : SCHNEE.ab, name = nm('Dach', 'Dach'), rau = !schnee && d.form !== 'flach' && ['pfannen', 'schiefer', 'reet'].includes(d.deckung);
+      if (d.typ === 'kappe') dach({ id: 'dach', gruppe: 'dach', name, farbe: f.dach, lage: lageDach, wechsel: ab, rau, rand: B.klein ? 3 : 0 }, kappe(d, { gauben: B.gauben, kamin, fenster: B.dachfenster, schnee: schnee ? ab : 0 }));
+      else { const L = plattenlage(d); dach({ id: 'dach', gruppe: 'dach', name, farbe: f.dach, lage: mal(lageDach, matrix(L.U, L.V, L.N, L.O)), wechsel: SCHNEE.platte, rau }, dachplatte(d, { kamin, fenster: B.dachfenster, schnee })); }
+      // Dachfenster zum Einklicken
+      B.dachfenster.forEach((F, i) => { const w = dachfenster({ b: F.b, h: F.h, lippe: F.lippe }), L = fensterlage(d, F); stueck({ id: `fenster${i}`, gruppe: 'weiss', name: 'Dachfenster', farbe: HAUSFARBE.id, m: w.m, lage: mal(lageDach, matrix(...L)), stuecke: 1, front: { F: w.F, Q: w.Q, dick: 3.6, tief: 2.8, z0: 0 } }); });
 
-  // ---------------------------------------------------------------- Gaubenfronten
-  P.gauben.forEach((Ga, i) => {
-    if (Ga.art === 'zwerch' || Ga.art === 'quer') return;
-    const r = P.R[Ga.seite], g = gaubenfront(Ga, p.fassade.fenster);
-    feldMitten(Ga).forEach((u, j) => { const c = ort(r, u, -Ga.qf - g.dick); dazu({ id: `front${i}-${j}`, gruppe: 'weiss', name: 'Gaubenfenster', farbe: HAUSFARBE.id, m: g.m, lage: matrix([r.u[0], r.u[1], 0], [0, 0, 1], [r.n[0], r.n[1], 0], [c[0], c[1], P.zT + g.z0]), stuecke: 1, front: g }); });
-  });
+      // Dächer der Anbauten
+      B.anbauten.forEach((A, i) => {
+        if (A.art === 'quer') return;
+        const q = anbauAchsen(B, A), M = matrix(q.X, q.Y, [0, 0, 1], q.O), an = { anbau: 'Dach Anbau', garage: 'Dach Garage', winter: 'Dach Wintergarten', erker: 'Dach Erker' }[A.art], weiss = A.winter, L = A.d.typ === 'platte' ? plattenlage(A.d) : null, t = { id: `dach-a${i}`, gruppe: weiss ? 'weiss' : 'dach', name: an, farbe: weiss ? HAUSFARBE.id : f.dach, lage: L ? mal(M, matrix(L.U, L.V, L.N, L.O)) : M, wechsel: L ? SCHNEE.platte : SCHNEE.ab, rand: L ? 0 : 3 };
+        const r = weiss ? stueck({ ...t, m: L ? dachplatte(A.d, { glas: true }) : kappe(A.d, { start: 11 + i }), stuecke: 1 }) : dach(t, L ? dachplatte(A.d, { schnee }) : kappe(A.d, { start: 11 + i, schnee: schnee ? SCHNEE.ab : 0 }));
+        if (weiss && A.d.glasfelder) r.front = { ...A.d.glasfelder, z0: 0 };
+      });
 
-  // ---------------------------------------------------------------- Balkone und Carports
-  P.balkone.forEach((q, i) => {
-    const r = q.w.r, c = ort(r, q.u, 0), fb = farbe(f.balkon);
-    dazu({ id: `balkon${i}`, gruppe: f.balkon === 'haus' ? 'weiss' : f.balkon === 'dach' ? 'dach' : 'extra', name: 'Balkon', farbe: fb, m: balkon({ ...q, hoch: 0.95 * P.k }), lage: matrix([r.u[0], r.u[1], 0], [-r.n[0], -r.n[1], 0], [0, 0, 1], [c[0], c[1], q.z - 2.4]), stuecke: 1 });
+      // Gaubenfronten
+      B.gauben.forEach((Ga, i) => {
+        if (Ga.art === 'zwerch' || Ga.art === 'quer') return;
+        const r = B.R[Ga.seite], g = gaubenfront(Ga, B.p.fassade.fenster);
+        feldMitten(Ga).forEach((u, j) => { const c = ort(r, u, -Ga.qf - g.dick); stueck({ id: `front${i}-${j}`, gruppe: 'weiss', name: 'Gaubenfenster', farbe: HAUSFARBE.id, m: g.m, lage: matrix([r.u[0], r.u[1], 0], [0, 0, 1], [r.n[0], r.n[1], 0], [c[0], c[1], B.zT + g.z0]), stuecke: 1, front: g }); });
+      });
+      B.balkone.forEach((q, i) => { const r = q.w.r, c = ort(r, q.u, 0); stueck({ id: `balkon${i}`, gruppe: gruppe(f.balkon), name: 'Balkon', farbe: farbe(f.balkon), m: balkon({ ...q, hoch: 0.95 * B.k }), lage: matrix([r.u[0], r.u[1], 0], [-r.n[0], -r.n[1], 0], [0, 0, 1], [c[0], c[1], q.z - 2.4]), stuecke: 1 }); });
+      B.vordaecher.forEach((q, i) => { const r = q.w.r, c = ort(r, q.u, 0), v = vordach(q), fa = schnee ? 'haus' : 'dach', welt = (a, o = 0) => [r.u[0] * a[0] + r.n[0] * a[2] + o * c[0], r.u[1] * a[0] + r.n[1] * a[2] + o * c[1], a[1] + o * q.z]; stueck({ id: `vordach${i}`, gruppe: gruppe(fa), name: 'Vordach', farbe: farbe(fa), rand: q.art === 'flach' ? 0 : 3, m: v.m, lage: matrix(welt(v.achsen[0]), welt(v.achsen[1]), welt(v.achsen[2]), welt(v.achsen[3], 1)), stuecke: 1 }); });
+    }
+    B.carports.forEach((A, i) => { const q = carport(A), x = schnee && f.carport === 'dach' ? 'haus' : f.carport; stueck({ id: `carport${i}`, gruppe: gruppe(x), name: 'Carport', farbe: farbe(x), m: q.m, lage: matrix([1, 0, 0], [0, -1, 0], [0, 0, -1], [(A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, A.z + 2.0]), stuecke: 1 }); });
+  };
+  gebaeude(P, 0, null); for (const B of P.neben) gebaeude(B, B.nr + 1, B.T);
+
+  // ---------------------------------------------------------------- Zaun oder Mauer und Auto
+  const rnd = zufall(p.garten.wuerfel * 5 + 9);
+  G.grenze.forEach((g, i) => { // liegend gedruckt, steckt senkrecht in einer Nut der Grundplatte; Außenseite nach außen
+    const m = g.art === 'zaun' ? zaun(g.l, g.h) : mauer(g.l, g.h, rnd), { tief, dick } = GRENZMASS[g.art], [ux, uy] = g.u, n = [uy, -ux]; dazu({ id: `grenze${i}`, gruppe: gruppe(f.grenze), name: g.art === 'zaun' ? 'Zaun' : 'Mauer', farbe: farbe(f.grenze), m, lage: matrix([ux, uy, 0], [0, 0, 1], [n[0], n[1], 0], [g.x - (n[0] * dick) / 2, g.y - (n[1] * dick) / 2, -tief + 0.1]), stuecke: 1, bau: -1 });
   });
-  P.carports.forEach((A, i) => {
-    const q = carport(A), fb = farbe(f.carport);
-    dazu({ id: `carport${i}`, gruppe: f.carport === 'haus' ? 'weiss' : f.carport === 'dach' ? 'dach' : 'extra', name: 'Carport', farbe: fb, m: q.m, lage: matrix([1, 0, 0], [0, -1, 0], [0, 0, -1], [(A.x0 + A.x1) / 2, (A.y0 + A.y1) / 2, A.z + 2.0]), stuecke: 1 });
-  });
+  if (P.wagen) { const a = P.wagen; dazu({ id: 'auto', gruppe: gruppe(f.auto), name: 'Auto', farbe: farbe(f.auto), m: auto(a), lage: matrixVon(a.T).map((v, i) => (i === 14 ? a.z : v)), stuecke: 1, bau: -1 }); }
 
   // ---------------------------------------------------------------- Grundplatte mit Garten
-  const B = grundplatte(P, G); if (B.fehlt.length) hin.push({ art: 'warn', text: `Diese Zeichen gibt es in der Schrift nicht: ${[...new Set(B.fehlt)].join(' ')}` });
-  let platte = B.platte; const zU = -D.rasen - D.platte;
-  const loecher = P.pfosten.map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65]);
-  if (loecher.length) platte = diff3(platte, prisma(rechtecke(loecher), -D.rasen - 2.0, 1));
-  const garten = loecher.length ? diff3(B.garten, prisma(rechtecke(loecher), -D.rasen - 1, 3)) : B.garten, mP = matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, zU]);
-  dazu({ id: 'platte', gruppe: 'platte', name: 'Grundplatte', farbe: f.platte, m: schiebe3(platte, 0, 0, -zU), lage: mP, stuecke: 1 });
-  dazu({ id: 'garten', gruppe: 'platte', name: 'Garten', farbe: f.garten, m: schiebe3(garten, 0, 0, -zU), lage: mP, stuecke: 0 });
-  if (P.schriftPasst === false) hin.push({ art: 'warn', text: 'Der Text am Sockel ist zu lang und wird abgeschnitten.' });
-  return { P, G, teile, flaechen: H.flaechen, hinweise: hin };
+  const B = grundplatte(P, G); if (B.fehlt.length) warn(`Diese Zeichen gibt es in der Schrift nicht: ${[...new Set(B.fehlt)].join(' ')}`);
+  const zU = -D.rasen - D.platte, mP = matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, zU]);
+  dazu({ id: 'platte', gruppe: 'platte', name: 'Grundplatte', farbe: f.platte, m: schiebe3(B.platte, 0, 0, -zU), lage: mP, stuecke: 1, bau: -1 });
+  dazu({ id: 'garten', gruppe: 'platte', name: schnee ? 'Garten im Schnee' : 'Garten', farbe: schnee ? f.schnee : f.garten, m: schiebe3(B.garten, 0, 0, -zU), lage: mP, stuecke: 0, auf: 'platte', bau: -1 });
+  if (P.schriftPasst === false) warn('Der Text am Sockel ist zu lang und wird abgeschnitten.');
+  return { P, G, teile, bauten, hinweise: hin };
 }
 export { stuecke3, kasten3, istLeer };

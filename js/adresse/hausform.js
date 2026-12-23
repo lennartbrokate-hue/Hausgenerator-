@@ -56,7 +56,7 @@ function dachIn(R, [i0, j0, i1, j1]) {
   alle.sort((a, b) => a - b); W.sort((a, b) => a - b); const q = (L, t) => (L.length ? L[klemm(Math.floor(t * L.length), 0, L.length - 1)] : 0), hang = da - n.flach || 1, lx = (i1 - i0) * Z, ly = (j1 - j0) * Z, fx = (n.px + n.mx) / hang, fy = (n.py + n.my) / hang, first = q(alle, 0.995);
   // Mittlere Höhe am Rand einer Seite (0 = −y, 1 = +x, 2 = +y, 3 = −x)
   const rand = (s) => { const L = []; if (s % 2 === 0) { const j = s ? j1 - 1 : j0; for (let i = i0; i < i1; i++) { const z = h[j * nx + i]; if (z > 0) L.push(z - Math.abs(gy[j * nx + i]) * Z * 0.5 * (s ? (gy[j * nx + i] < 0 ? 1 : -1) : (gy[j * nx + i] > 0 ? 1 : -1))); } } else { const i = s === 1 ? i1 - 1 : i0; for (let j = j0; j < j1; j++) { const z = h[j * nx + i]; if (z > 0) L.push(z - Math.abs(gx[j * nx + i]) * Z * 0.5 * (s === 1 ? (gx[j * nx + i] < 0 ? 1 : -1) : (gx[j * nx + i] > 0 ? 1 : -1))); } } L.sort((a, b) => a - b); return q(L, 0.5); };
-  let form, laengsX = lx >= ly, tief = 0, neig = q(W, 0.5), traufe;
+  let form, laengsX = lx >= ly, tief = 0, neig = q(W, 0.5), traufe, walm = 0; // walm: Anteil der Walmflächen, 1 = beide Enden ganz abgewalmt
   if (n.flach > 0.72 * da) { form = 'flach'; traufe = q(alle, 0.5); } else {
     const quer = Math.min(fx, fy), lang = Math.max(lx, ly), kurz = Math.min(lx, ly);
     if (n.steil > 0.1 * da && n.sanft > 0.25 * da) { form = 'mansard'; traufe = Math.min(...[0, 1, 2, 3].map(rand)); neig = q(W.filter((w) => w > 54), 0.5); } else if (quer < 0.1) { // Neigung nur in einer Achse
@@ -64,12 +64,12 @@ function dachIn(R, [i0, j0, i1, j1]) {
       if (Math.min(p, m) < 0.14 * hang) { form = 'pult'; tief = g === 'y' ? (p > m ? 0 : 2) : p > m ? 3 : 1; traufe = rand(tief); } else { form = 'sattel'; traufe = g === 'y' ? (rand(0) + rand(2)) / 2 : (rand(1) + rand(3)) / 2; }
     } else {
       laengsX = fy >= fx; const soll = kurz / (2 * lang), ist = laengsX ? fx : fy; traufe = laengsX ? (rand(0) + rand(2)) / 2 : (rand(1) + rand(3)) / 2;
-      if (ist > 0.72 * soll) form = lang / kurz < 1.18 ? 'zelt' : 'walm'; else if (ist > 0.1) form = 'krueppel'; else form = 'sattel';
+      walm = ist / soll; if (ist > 0.72 * soll) form = lang / kurz < 1.18 ? 'zelt' : 'walm'; else if (ist > 0.1) form = 'krueppel'; else form = 'sattel';
     }
   }
   // Neigung aus Traufe, First und Breite: So stimmen beide Höhen auch dann, wenn Gauben oder geknickte Flächen den Mittelwert verziehen
   if (['sattel', 'krueppel', 'walm', 'zelt'].includes(form) && first - traufe > 0.4) neig = Math.atan((first - traufe) / ((laengsX ? ly : lx) / 2)) / RAD;
-  return { form, laengsX, tief, neig, traufe, first, mittel: hSum / (da || 1), lx, ly, flach: n.flach / (da || 1) };
+  return { form, walm, laengsX, tief, neig, traufe, first, mittel: hSum / (da || 1), lx, ly, flach: n.flach / (da || 1) };
 }
 
 /** Übrige Teile des Grundrisses außerhalb des Hauptrechtecks als eigene Rechtecke. */
@@ -100,24 +100,54 @@ export function auswerten(haupt, dazu = []) {
   return { t, h, dach, an, l: h[2] - h[0], b: h[3] - h[1], R: null };
 }
 
-/** Angaben für den Baukasten; vorn = Seite (0…3), die nach vorn zeigt. */
-export function angaben(A, vorn = 0, basis = null) {
-  const { dach } = A, gerade = vorn % 2 === 0, l = klemm(r1(gerade ? A.l : A.b), 4, 24), b = klemm(r1(gerade ? A.b : A.l), 4, 24), form = dach.form, laengs = dach.laengsX === gerade;
+/** Angaben für den Baukasten; vorn = Seite (0…3), die nach vorn zeigt; brand = Seiten (v, r, h, l) mit einem Nachbarhaus Wand an Wand. */
+export function angaben(A, vorn = 0, brand = '') {
+  const { dach } = A, gerade = vorn % 2 === 0, l = klemm(r1(gerade ? A.l : A.b), 4, 24), b = klemm(r1(gerade ? A.b : A.l), 4, 24), laengs = dach.laengsX === gerade;
+  // Doppelhaushälfte: Der Walm sitzt nur am freien Ende, die Walmfläche ist dann halb so groß wie bei zwei Enden
+  const einseitig = (laengs ? ['l', 'r'] : ['v', 'h']).filter((s) => brand.includes(s)).length === 1, form = einseitig && dach.form === 'krueppel' && dach.walm > 0.36 ? 'walm' : dach.form;
   const D = { form, neigung: Math.round(dach.neig), dreh: form === 'pult' ? (dach.tief - vorn + 4) % 4 : laengs ? 0 : 1, ueber: form === 'flach' ? 0.1 : 0.4, deckung: form === 'flach' ? 'glatt' : 'pfannen' };
   // Geschosse: die Aufteilung der Wandhöhe, die am besten zu üblichen Geschosshöhen passt
   // Geht die echte Dachneigung im Baukasten nicht, teilen sich Traufe und First den Fehler
   const tan = (w) => Math.tan((w * Math.PI) / 180), pn = klemm(D.neigung, ...NEIGUNG[form]), spann = (laengs ? b : l) / (form === 'pult' ? 1 : 2), schieb = form === 'flach' || form === 'mansard' ? 0 : ((tan(pn) - tan(dach.neig)) * spann) / 2; D.neigung = pn;
-  const he = dach.traufe - schieb, steil = dach.neig >= 32 && !['flach', 'pult'].includes(form), hoch = he - (form === 'flach' ? 0.25 : 0.45) - 0.3, H = { l, b, g: 1, gh: 2.75, sh: 0.3, ks: 0 }; let gut = Infinity;
+  const he = dach.traufe - schieb, steil = dach.neig >= 32 && !['flach', 'pult'].includes(form), hoch = he - (form === 'flach' ? 0.25 : 0.45) - 0.3, H = { l, b, g: 1, gh: 2.75, sh: 0.3, ks: 0, brand }; let gut = Infinity;
   for (let g = 1; g <= 4; g++) for (let ks = 0; ks <= 1.41; ks += 0.1) { const gh = (hoch - ks) / g, c = ((gh - 2.75) / 0.25) ** 2 + ((ks - (steil ? 0.6 : 0.1)) / 0.55) ** 2; if (c < gut) { gut = c; H.g = g; H.gh = Math.round(klemm(gh, 2.3, 4) * 100) / 100; H.ks = Math.round(ks * 100) / 100; } }
   const an = A.an.sort((p, q) => q.flaeche - p.flaeche).slice(0, 4).map((q) => {
     const s = SEITENFOLGE[(q.s - vorn + 4) % 4], hoch = q.d.traufe, quer = q.d.form === 'sattel' && Math.abs(hoch - he) < 0.9 && !['flach', 'pult'].includes(form) && q.d.laengsX === (q.s % 2 === 1), garage = q.d.first < 3.9 && q.b * q.t < 62 && (q.eigen || q.d.form === 'flach') && q.b * q.t > 10 && Math.min(q.b, q.t) > 2.3;
     return { art: quer ? 'quer' : garage ? 'garage' : 'anbau', seite: s, x: Math.round(q.x * 1000) / 1000, b: r1(q.b), t: r1(q.t), h: r1(klemm(hoch, 2.2, 8)), dach: q.d.form === 'flach' || q.d.neig < 6 ? 'flach' : q.d.form === 'pult' ? 'pult' : 'sattel' };
   });
-  const achse = (w) => klemm(Math.round(w / 3.2), 1, 7), p = { ...(basis || {}), haus: H, dach: D, anbauten: an, achsen: { v: achse(l), h: achse(l), r: achse(b), l: achse(b) } };
+  const achse = (w) => klemm(Math.round(w / 3.2), 1, 7), p = { haus: H, dach: D, anbauten: an, achsen: { v: achse(l), h: achse(l), r: achse(b), l: achse(b) } };
   // Kniestock so wählen, dass die Dachfläche an der Wand so hoch liegt wie beim echten Haus
   for (let i = 0; i < 4; i++) {
     const P = bauplan(normalize({ ...p, seiten: undefined, gauben: [], balkone: [] })), d = P.dach, ist = (P.zT + (d.typ === 'kappe' ? wert(d.aussen, d.b) : d.dick)) / P.k, ab = he - ist; if (Math.abs(ab) < 0.02) break; let ks = H.ks + ab;
     if (ks < 0) { H.gh = klemm(H.gh + ks / H.g, 2.3, 4); ks = 0; } if (ks > 1.4) { H.gh = klemm(H.gh + (ks - 1.4) / H.g, 2.3, 3.4); ks = 1.4; } H.ks = Math.round(ks * 100) / 100; H.gh = Math.round(H.gh * 100) / 100;
   }
   return p;
+}
+
+// ---------------------------------------------------------------------------
+// Mehrere Gebäude: Garagen, Schuppen und Nachbarhäuser an ihrem echten Platz
+// ---------------------------------------------------------------------------
+const norm = (w) => { let v = w % 360; if (v > 180) v -= 360; if (v <= -180) v += 360; return v; };
+/** Mitte einer Seite (0…3) eines ausgewerteten Gebäudes auf dem Lageplan, raus = Abstand nach außen in m. */
+export function seitenmitte(A, s, raus = 0, f = 0.5) {
+  const { t, h } = A, m = [[h[0] + (h[2] - h[0]) * f, h[1] - raus], [h[2] + raus, h[1] + (h[3] - h[1]) * f], [h[0] + (h[2] - h[0]) * f, h[3] + raus], [h[0] - raus, h[1] + (h[3] - h[1]) * f]][s], c = Math.cos(t), z = Math.sin(t); return [m[0] * c - m[1] * z, m[0] * z + m[1] * c];
+}
+/** Richtung der Modellachse x (Grad), wenn die Seite vorn nach vorn zeigt. */
+const richtungX = (A, vorn) => A.t / RAD + 90 * vorn;
+/** Seite des Gebäudes A, die im Modell des Haupthauses nach vorn zeigt. */
+export const gleichVorn = (A, haupt, vorn) => ((Math.round((richtungX(haupt, vorn) - A.t / RAD) / 90) % 4) + 4) % 4;
+/** Garage, Schuppen oder Haus? Nach Grundfläche und Höhe. */
+export function gebaeudeart(A) { const f = A.l * A.b, hoch = A.dach.first; return f < 70 && hoch < 4.8 ? (f < 11 || Math.min(A.l, A.b) < 2.2 ? 'schuppen' : 'garage') : 'haus'; }
+
+/**
+ * Freistehendes Gebäude als Angaben für den Baukasten. A = seine Auswertung, vorn = seine Vorderseite, haupt und hauptVorn:
+ * das Haupthaus. an: Seite des Haupthauses (v, r, h, l), an der es Wand an Wand steht, sonst ''. brand: seine eigenen Seiten
+ * mit einem Nachbarhaus.
+ */
+export function nebenAngaben(A, vorn, haupt, hauptVorn, an = '', brand = '') {
+  const q = angaben(A, vorn, brand), art = gebaeudeart(A), mitte = (X) => { const c = Math.cos(X.t), s = Math.sin(X.t), x = (X.h[0] + X.h[2]) / 2, y = (X.h[1] + X.h[3]) / 2; return [x * c - y * s, x * s + y * c]; };
+  const [gx, gy] = mitte(A), [hx, hy] = mitte(haupt), w0 = richtungX(haupt, hauptVorn), c = Math.cos(w0 * RAD), s = Math.sin(w0 * RAD), dx = gx - hx, dy = gy - hy; let w = norm(richtungX(A, vorn) - w0); const g90 = Math.round(w / 90) * 90; if (Math.abs(w - g90) < 2.5 || an) w = norm(g90);
+  const o = { art, an, x: Math.round((dx * c + dy * s) * 100) / 100, y: Math.round((-dx * s + dy * c) * 100) / 100, w: Math.round(w * 10) / 10, brand, l: r1(vorn % 2 ? A.b : A.l), b: r1(vorn % 2 ? A.l : A.b) };
+  if (art === 'haus') return { ...o, g: q.haus.g, gh: q.haus.gh, sh: q.haus.sh, ks: q.haus.ks, dach: q.dach, n: q.achsen, tuer: 'v', anbauten: q.anbauten };
+  const d = q.dach, form = ['flach', 'pult', 'sattel', 'walm'].includes(d.form) ? d.form : d.form === 'zelt' ? 'walm' : 'sattel'; return { ...o, h: r1(klemm(A.dach.traufe - (form === 'flach' ? 0.25 : 0.1), 1.9, 5)), dach: { ...d, form, ueber: form === 'flach' ? 0.1 : 0.15, deckung: form === 'flach' ? 'glatt' : d.deckung } };
 }

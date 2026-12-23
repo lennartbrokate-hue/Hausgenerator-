@@ -83,6 +83,8 @@ export class Buehne {
     }
     return this.stoffe.get(id);
   }
+  /** Schnee auf dem Dach ist weißer Kunststoff: Von innen beleuchtet schimmert er schwach durch (geschätzt, nicht gemessen). */
+  schnee(hex) { const m = new THREE.MeshStandardMaterial({ color: anzeige(hex), roughness: 0.82, flatShading: true, emissive: 0xffb45e, emissiveIntensity: 0 }); m.userData.tag = m.color.clone(); m.userData.glimm = 0.06; nurVonUnten(m, '0.6'); this.leucht.push(m); return m; }
   geo(t) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3));
     // Der Schattenwurf braucht Normalen im Netz; gezeichnet wird mit den Flächennormalen (flatShading)
@@ -110,11 +112,11 @@ export class Buehne {
     } else {
       for (const t of erg.teile) {
         const M = t.lage;
-        if (t.waende) { t.waende.forEach((w, i) => { if (w.positions.length) this.gruppe.add(this.netz(this.geo(w), this.leuchtstoff(t.bilder[i], F[t.farbe]), null)); }); this.gruppe.add(this.netz(this.geo({ positions: t.positionsHaus, indices: t.rest }), this.stoff(F[t.farbe]), null)); continue; }
+        if (t.waende) { const X = t.matrix; t.waende.forEach((w, i) => { if (w.positions.length) this.gruppe.add(this.netz(this.geo(w), this.leuchtstoff(t.bilder[i], F[t.farbe]), X)); }); this.gruppe.add(this.netz(this.geo({ positions: t.positionsHaus, indices: t.rest }), this.stoff(F[t.farbe]), X)); continue; }
         if (t.bild) { const g = this.geo({ positions: t.positions, indices: t.indices, uv: t.uv }); const m = this.netz(g, this.leuchtstoff(t.bild, F[t.farbe]), M); this.gruppe.add(m); this.dachteile.push([m, M]); continue; }
-        const m = this.netz(this.geo(t), this.stoff(F[t.farbe], t.id.startsWith('dach')), M); this.gruppe.add(m); if (t.id === 'dach') this.dachteile.push([m, M]);
+        const m = this.netz(this.geo(t), t.gruppe === 'schnee' && !t.dunkel ? this.schnee(F[t.farbe]) : this.stoff(F[t.farbe], t.id.startsWith('dach')), M); this.gruppe.add(m); if (/^dach(-schnee)?(-n\d+)?$/.test(t.id)) this.dachteile.push([m, M]);
       }
-      const q = erg.platte, z0 = erg.unten; this.kasten = { c: [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (z0 + erg.oben) / 2], w: q.x1 - q.x0, t: q.y1 - q.y0, h: erg.oben - z0, z0 };
+      const q = erg.platte, z0 = erg.unten; this.kasten = { c: [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (z0 + erg.oben) / 2], w: q.x1 - q.x0, t: q.y1 - q.y0, h: erg.oben - z0, z0, P: erg.umriss };
       // Schein der Fenster auf Garten und Dachunterseiten
       for (const l of erg.lampen) { const p = new THREE.PointLight(0xffa552, 0, 130, 1.25); p.position.set(l.x, l.y, l.z); p.userData.i = l.i; this.lampen.add(p); }
       const k = new THREE.PointLight(0xffb060, 0, 260, 1.0); k.userData.i = 1.2; k.position.set(0, 0, 24); this.lampen.add(k);
@@ -139,7 +141,7 @@ export class Buehne {
     this.licht = an; const nacht = an && this.sicht !== 'platte';
     this.szene.background = nacht ? new THREE.Color(0x0d1119) : null; this.szene.fog = nacht ? new THREE.Fog(0x0d1119, this.kasten.w * 4.2, this.kasten.w * 7) : null; this.himmel.intensity = nacht ? 0.3 : 1.05; this.himmel.color.set(nacht ? 0x8fa6d8 : 0xffffff); this.sonne.intensity = nacht ? 0.34 : 2.9; this.sonne.color.set(nacht ? 0x9db4ff : 0xfff4e2); this.fuell.intensity = nacht ? 0.07 : 1.0;
     this.boden.visible = !nacht; this.nachtboden.visible = nacht;
-    for (const m of this.leucht) { m.emissiveIntensity = nacht ? 1.0 : 0; m.color.copy(m.userData.tag).multiplyScalar(nacht ? 0.32 : 1); } // nachts zählt das Leuchten, nicht das Mondlicht
+    for (const m of this.leucht) { m.emissiveIntensity = nacht ? m.userData.glimm ?? 1.0 : 0; m.color.copy(m.userData.tag).multiplyScalar(nacht ? 0.32 : 1); } // nachts zählt das Leuchten, nicht das Mondlicht
     for (const l of this.lampen.children) l.intensity = nacht ? l.userData.i * 46 : 0;
     if (this.flamme) this.flamme.emissiveIntensity = nacht ? 3 : 0.15;
     if (malen) this.zeichne();
@@ -156,9 +158,16 @@ export class Buehne {
     const k0 = this.kasten; if (!k0) return; const hub = this.offen && this.sicht === 'haus' ? k0.h * 0.42 : 0, k = { ...k0, c: [k0.c[0], k0.c[1], k0.c[2] + hub / 2], h: k0.h + hub };
     const v = (this.kam.fov * Math.PI) / 360, a = this.kam.aspect, dir = new THREE.Vector3();
     if (richtungHalten) dir.copy(this.kam.position).sub(this.steuer.target).normalize(); else if (this.sicht === 'platte') dir.set(0, -0.62, 1).normalize(); else dir.set(-0.62, -1, 0.46).normalize();
-    const hoehe = this.el.clientHeight || 400, frei = hoehe < 460 ? 0.82 : 0.86, rechts = new THREE.Vector3(-dir.y, dir.x, 0).normalize(), hoch = new THREE.Vector3().crossVectors(dir, rechts); let d = 10;
-    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) { const s = z > 0 && this.sicht !== 'platte' ? 0.72 : 1, p = new THREE.Vector3(x * k.w * s, y * k.t * s, z * k.h), tiefe = p.dot(dir); d = Math.max(d, tiefe + Math.abs(p.dot(rechts)) / (Math.tan(v) * a * 0.94), tiefe + Math.abs(p.dot(hoch)) / (Math.tan(v) * frei)); }
-    this.steuer.target.set(...k.c).addScaledVector(hoch, d * Math.tan(v) * (hoehe < 460 ? 0.08 : 0.04));
+    const hoehe = this.el.clientHeight || 400, frei = hoehe < 460 ? 0.82 : 0.86, rechts = new THREE.Vector3(-dir.y, dir.x, 0).normalize(), hoch = new THREE.Vector3().crossVectors(dir, rechts), tv = Math.tan(v), P = []; let d = 10;
+    if (k0.P && this.sicht === 'haus') { for (const [x, y, z] of k0.P) { P.push(new THREE.Vector3(x, y, z)); if (hub && z > 4) P.push(new THREE.Vector3(x, y, z + hub)); } } else for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) P.push(new THREE.Vector3(k.c[0] + x * k.w, k.c[1] + y * k.t, k.c[2] + z * k.h));
+    // Ausschnitt eng um das Modell: Abstand und Mitte abwechselnd nachstellen, bis alle Punkte in das freie Feld passen
+    const z = new THREE.Vector3(...k.c), q = new THREE.Vector3(), mitte = hoehe < 460 ? -0.07 : -0.035;
+    for (let r = 0; r < 6; r++) {
+      d = 10; for (const p of P) { q.copy(p).sub(z); const t = q.dot(dir); d = Math.max(d, t + Math.abs(q.dot(rechts)) / (tv * a * 0.93), t + Math.abs(q.dot(hoch)) / (tv * frei)); }
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of P) { q.copy(p).sub(z); const t = d - q.dot(dir), x = q.dot(rechts) / t, y = q.dot(hoch) / t; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      z.addScaledVector(rechts, ((x0 + x1) / 2) * d).addScaledVector(hoch, ((y0 + y1) / 2) * d);
+    }
+    this.steuer.target.copy(z).addScaledVector(hoch, -d * tv * mitte);
     this.kam.position.copy(this.steuer.target).addScaledVector(dir, d); this.kam.near = Math.max(1, d / 50); this.kam.far = d * 12; this.kam.updateProjectionMatrix(); this.steuer.update(); this.zeichne();
   }
 

@@ -77,6 +77,7 @@
         <div data-regler="dach.ueber" data-t="Dachüberstand" data-min="0" data-max="1" data-step="0.05" data-e="m"></div>
         <p class="sublabel">Dachdeckung</p><div class="seg umbruch" data-wahl="dach.deckung" id="deckung"></div>
         <p class="sublabel">Gauben</p><div id="gauben"></div><div class="knopfreihe" id="gaubeNeu"></div>
+        <p class="sublabel">Dachfenster <small>leuchten und werden ins Dach geklickt</small></p><div id="dachfenster"></div><div class="knopfreihe"><button class="btn quiet small" id="dachfensterNeu">+ Dachfenster</button></div>
         <label class="haken"><input type="checkbox" data-haken="schornstein.an"> Schornstein</label>
         <div id="kaminOrt"><div data-regler="schornstein.x" data-t="Schornstein links – rechts" data-min="0.05" data-max="0.95" data-step="0.01"></div><div data-regler="schornstein.y" data-t="Schornstein vorn – hinten" data-min="0.1" data-max="0.9" data-step="0.01"></div></div>
       </details>
@@ -90,19 +91,30 @@
         <div id="seitenfeld"></div>
       </details>
 
-      <details class="step" id="st5"><summary><span class="no">5</span><b>Anbauten und Balkone</b><small data-sum="5"></small></summary>
+      <details class="step" id="st5"><summary><span class="no">5</span><b>Anbauten, Garagen</b><small data-sum="5"></small></summary>
+        <p class="sublabel">Direkt am Haus</p>
         <div id="anbauten"></div>
         <div id="balkone"></div>
         <div class="knopfreihe" id="anbauNeu"></div>
+        <p class="sublabel">Vordach über der Haustür</p><div class="seg" data-wahl="vordach" id="vordach"></div>
+        <p class="sublabel">Frei auf dem Grundstück</p>
+        <div id="grundstueck" class="grundstueck" hidden></div>
+        <div id="neben"></div>
+        <div class="knopfreihe" id="nebenNeu"></div>
       </details>
 
-      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten und Schrift</b><small data-sum="6"></small></summary>
+      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten, Winter, Schrift</b><small data-sum="6"></small></summary>
         <div data-regler="garten.rand" data-t="Garten ums Haus" data-min="0.8" data-max="4" data-step="0.1" data-e="m"></div>
         <label class="haken"><input type="checkbox" data-haken="garten.weg"> Weg zur Haustür und Einfahrt</label>
         <label class="haken"><input type="checkbox" data-haken="garten.terrasse"> Terrasse hinter dem Haus</label>
-        <label class="haken"><input type="checkbox" data-haken="garten.hecke"> Hecke</label>
+        <p class="sublabel">Rund um das Grundstück</p><div class="seg" data-wahl="garten.grenze" id="grenze"></div>
+        <p class="sublabel">Auto <small>in der Einfahrt oder unter dem Carport</small></p><div class="seg" data-wahl="garten.auto" id="auto"></div>
         <p class="sublabel">Bäume</p><div class="seg" data-wahl="garten.baeume" id="baeume"></div>
         <button class="btn quiet small" id="btnBaeume">Bäume neu verteilen</button>
+        <p class="sublabel">Winter und Weihnachten</p>
+        <label class="haken"><input type="checkbox" data-haken="winter.schnee"> Schnee auf Dach und Garten</label>
+        <label class="haken"><input type="checkbox" data-haken="winter.fenster"> Weihnachtsfenster <small>Baum, Stern, Schwibbogen, Kranz an der Tür</small></label>
+        <label class="haken"><input type="checkbox" data-haken="winter.kette"> Lichterkette unter dem Dachrand <small>kleine Lichtpunkte</small></label>
         <label class="field"><span>Schrift vorn am Sockel <small>Name, Ort oder Datum</small></span><input class="input" data-text="text.vorn" type="text" maxlength="32" autocomplete="off"></label>
         <label class="field"><span>Hausnummer <small>leuchtet neben der Tür</small></span><input class="input" data-text="text.nummer" type="text" maxlength="4" autocomplete="off"></label>
         <label class="field"><span>Widmung auf der Unterseite <small>Zeile 1</small></span><input class="input" data-text="text.unten1" type="text" maxlength="34" autocomplete="off"></label>

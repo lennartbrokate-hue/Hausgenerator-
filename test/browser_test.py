@@ -44,6 +44,20 @@ with sync_playwright() as pw:
     while p.locator('#gauben .weg').count(): p.locator('#gauben .weg').first.click(); fertig(p)
     for g in ('schlepp', 'sattel', 'flach', 'zwerch'):
         p.click(f'#gaubeNeu [data-v="{g}"]'); fertig(p); z = zustand(p); check(len(z['p']['gauben']) == 1 and not z['pr'], f'Gaube {g} {z["h"] or ""} {z["pr"] or ""}'); p.click('#gauben .weg'); fertig(p)
+    # Dachfenster: Knopf, Seite, Karte löschen, in der Fassade ziehen
+    for f in ('sattel', 'walm', 'mansard', 'flach', 'pult', 'sattel'):
+        p.click(f'#dachform [data-v="{f}"]'); fertig(p)
+        p.click('#dachfensterNeu'); fertig(p); z = zustand(p); check(len(z['p']['dachfenster']) == 1 and not z['pr'] and p.evaluate("window.__hg.erg.teile.filter((t) => t.id.startsWith('fenster')).length") == 1, f'Dachfenster im Dach {f} {z["h"] or ""}')
+        if f != 'sattel' or p.locator('#dachfenster .weg').count() and False: p.click('#dachfenster .weg'); fertig(p)
+        elif len(z['p']['dachfenster']) and z['p']['dachfenster'][0]['seite'] == 'h' and f == 'sattel': pass
+        while p.locator('#dachfenster .weg').count() and f != 'ende': p.locator('#dachfenster .weg').first.click(); fertig(p)
+    p.click('#dachform [data-v="sattel"]'); fertig(p); p.click('#dachfensterNeu'); fertig(p); p.click('#dachfensterNeu'); fertig(p); z = zustand(p); check([f['seite'] for f in z['p']['dachfenster']] == ['h', 'h'], 'zwei Dachfenster hinten nebeneinander')
+    p.click('#ansicht [data-v="fassade"]'); p.evaluate("window.__hg.seite = 'h'"); p.click('#ansicht [data-v="haus"]'); p.click('#ansicht [data-v="fassade"]'); p.wait_for_timeout(200)
+    r = p.evaluate("(() => { const r = document.querySelector('#fassade .df').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); vorher_x = zustand(p)['p']['dachfenster'][0]
+    p.mouse.move(*r); p.mouse.down(); p.mouse.move(r[0] - 30, r[1] + 5, steps=4); p.mouse.move(r[0] - 70, r[1] + 12, steps=5); p.mouse.up(); fertig(p); z = zustand(p); n = z['p']['dachfenster'][0]; check(n['x'] < vorher_x['x'] - 0.03 and n['y'] < vorher_x['y'] and not z['pr'], f'Dachfenster gezogen: {vorher_x["x"]} → {n["x"]}, {vorher_x["y"]} → {n["y"]}')
+    p.screenshot(path=f'{OUT}/dachfenster.png'); p.click('#ansicht [data-v="haus"]')
+    while p.locator('#dachfenster .weg').count(): p.locator('#dachfenster .weg').first.click(); fertig(p)
+    p.evaluate("window.__hg.seite = 'v'")
     # Fassade
     auf(p, 4); check(zustand(p)['sicht'] == 'fassade', 'Schritt Fassade zeigt die Fassadenansicht')
     for m in ('klinker', 'fachwerk', 'holz', 'putz'):
@@ -66,17 +80,40 @@ with sync_playwright() as pw:
     p.screenshot(path=f'{OUT}/fassade.png'); p.mouse.click(*[p.evaluate("document.querySelector('#fassade').getBoundingClientRect().x") + 8, 400]); p.click('#oAuto'); fertig(p); check(zustand(p)['p']['seiten']['v']['auto'] is True, 'wieder selbst verteilt')
     for s in ('r', 'h', 'l', 'v'): p.click(f'#seite [data-v="{s}"]'); p.wait_for_timeout(120)
     p.evaluate("document.querySelector('[data-haken=\"fassade.laeden\"]').click()"); fertig(p); check(zustand(p)['p']['fassade']['laeden'] and not zustand(p)['pr'], 'Fensterläden')
+    p.click('#seite [data-v="r"]'); p.wait_for_timeout(150); p.click('#mitNachbar'); fertig(p); z = zustand(p); check(z['p']['haus']['brand'] == 'r' and not z['pr'] and not p.evaluate("window.__hg.plan.waende.find((w) => w.id === 'r').oeffnungen.length") and p.locator('#seitenfeld .zahlzeile').count() == 0, 'Nachbarhaus an der rechten Wand: keine Fenster'); p.click('#mitNachbar'); fertig(p); check(zustand(p)['p']['haus']['brand'] == '' and p.locator('#seitenfeld .zahlzeile').count() == 1, 'wieder frei'); p.click('#seite [data-v="v"]'); p.wait_for_timeout(150)
     # Anbauten und Balkone
     auf(p, 5); check(zustand(p)['sicht'] == 'haus', 'danach wieder das ganze Haus')
-    for a in ('anbau', 'quer', 'garage', 'winter', 'carport', 'balkon'):
+    for a in ('anbau', 'quer', 'garage', 'winter', 'carport', 'erker', 'balkon'):
         p.click(f'#anbauNeu [data-v="{a}"]'); fertig(p); z = zustand(p); liste = z['p']['balkone' if a == 'balkon' else 'anbauten']; check(len(liste) == 1 and not z['pr'], f'{a} an Seite {liste[0]["seite"]} {z["h"] or ""} {z["pr"] or ""}')
         for s in ('v', 'h', 'l', 'r'):
-            p.click(f'.karte [data-wahl$=".seite"] [data-v="{s}"]'); fertig(p)
+            p.click(f'#st5 .karte [data-wahl$=".seite"] [data-v="{s}"]'); fertig(p)
             if zustand(p)['pr']: check(False, f'{a} Seite {s}: {zustand(p)["pr"]}')
-        p.click('.karte .weg'); fertig(p)
+        p.click('#st5 .karte .weg'); fertig(p)
+    for v in ('giebel', 'pult', 'flach', 'kein'): p.click(f'#vordach [data-v="{v}"]'); fertig(p); z = zustand(p); check(not z['pr'] and p.evaluate("window.__hg.erg.teile.filter((t) => t.id.startsWith('vordach')).length") == (0 if v == 'kein' else 1), f'Vordach {v} {z["h"] or ""}')
+    # Nebengebäude: anlegen, auf dem Grundstück ziehen, drehen, Haus Wand an Wand, löschen
+    for a in ('garage', 'schuppen', 'carport', 'haus'):
+        p.click(f'#nebenNeu [data-v="{a}"]'); fertig(p); z = zustand(p); check(z['p']['neben'][-1]['art'] == a and not z['pr'] and p.evaluate('window.__hg.plan.neben.length') == len(z['p']['neben']), f'{a} auf dem Grundstück')
+    p.screenshot(path=f'{OUT}/neben.png')
+    p.evaluate("document.querySelector('#grundstueck').scrollIntoView({ block: 'center' })"); p.wait_for_timeout(200)
+    r = p.evaluate("(() => { const r = document.querySelector('#grundstueck .nb[data-i=\"0\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); alt = zustand(p)['p']['neben'][0]
+    p.mouse.move(*r); p.mouse.down(); p.mouse.move(r[0], r[1] - 12, steps=3); p.mouse.move(r[0] + 6, r[1] - 34, steps=4); p.mouse.up(); fertig(p); z = zustand(p); check(z['p']['neben'][0]['y'] > alt['y'] + 0.8 and not z['pr'], f'Garage gezogen: y {alt["y"]} → {z["p"]["neben"][0]["y"]} m')
+    setze(p, '[data-k="neben.0.w"] input[type=text]', '15'); check(zustand(p)['p']['neben'][0]['w'] == 15 and not zustand(p)['pr'], 'Garage um 15° gedreht')
+    p.click('[data-wahl="neben.3.an"] [data-v="l"]'); fertig(p); z = zustand(p); check(p.evaluate("[...window.__hg.plan.brand].join('')") == 'l' and not z['pr'] and not p.evaluate("window.__hg.plan.waende.find((w) => w.id === 'l').oeffnungen.length"), 'Nachbarhaus links Wand an Wand, dort keine Fenster'); check(abs(p.evaluate('window.__hg.plan.neben.find((n) => n.nr === 3).T.y')) < 0.01, 'Nachbarhaus steht bündig'); p.click('[data-wahl="neben.3.an"] [data-v=""]'); fertig(p); check(p.evaluate('window.__hg.plan.brand.size') == 0 and not zustand(p)['pr'], 'Nachbarhaus wieder frei'); p.click('[data-wahl="neben.3.an"] [data-v="l"]'); fertig(p)
+    p.screenshot(path=f'{OUT}/doppelhaus.png')
+    while p.locator('#neben .weg').count(): p.locator('#neben .weg').first.click(); fertig(p)
+    check(not zustand(p)['p']['neben'] and not zustand(p)['h'], 'Nebengebäude wieder weg')
     # Garten, Schrift
     auf(p, 6); p.click('#baeume [data-v="viele"]'); fertig(p); p.click('#btnBaeume'); fertig(p); p.fill('[data-text="text.vorn"]', 'Familie Muster'); p.wait_for_timeout(500); fertig(p); p.fill('[data-text="text.nummer"]', '12a'); p.wait_for_timeout(500); fertig(p)
     p.fill('[data-text="text.unten1"]', 'Zur Einweihung'); p.wait_for_timeout(500); fertig(p); z = zustand(p); check(z['p']['text'] == {'vorn': 'Familie Muster', 'nummer': '12a', 'unten1': 'Zur Einweihung', 'unten2': ''} and not z['h'] and not z['pr'], f'Schriften {z["h"] or ""}')
+    for g in ('zaun', 'mauer', 'keine', 'hecke'): p.click(f'#grenze [data-v="{g}"]'); fertig(p); z = zustand(p); n = p.evaluate("window.__hg.erg.teile.filter((t) => t.id.startsWith('grenze')).length"); check(not z['pr'] and (n > 3) == (g in ('zaun', 'mauer')), f'Grenze {g}: {n} Streifen {z["h"] or ""}')
+    p.click('#auto [data-v="kombi"]'); fertig(p); check('Für das Auto fehlt' in ' '.join(zustand(p)['h']), 'Auto ohne Einfahrt: Hinweis'); auf(p, 5); p.click('#nebenNeu [data-v="garage"]'); fertig(p)
+    for a in ('klein', 'kombi', 'bus'): auf(p, 6); p.click(f'#auto [data-v="{a}"]'); fertig(p); z = zustand(p); check(not z['pr'] and p.evaluate("window.__hg.erg.teile.some((t) => t.id === 'auto')"), f'Auto {a} in der Einfahrt')
+    for w in ('schnee', 'fenster', 'kette'): p.click(f'[data-haken="winter.{w}"]'); fertig(p); z = zustand(p); check(z['p']['winter'][w] and not z['pr'], f'Winter: {w} {z["rw"]["wechsel"]} Farbwechsel, {z["fil"]}')
+    p.click('#btnLicht'); p.wait_for_timeout(700); p.screenshot(path=f'{OUT}/winter.png'); p.click('#btnLicht')
+    with p.expect_download(timeout=90000) as d: p.evaluate("document.querySelector('#btnLaden').click()")
+    f = f'{OUT}/winter.3mf'; d.value.save_as(f); check(zipfile.ZipFile(f).testzip() is None and os.path.getsize(f) > 100000, 'Projektdatei mit Schnee'); p.wait_for_timeout(300)
+    for w in ('schnee', 'fenster', 'kette'): p.click(f'[data-haken="winter.{w}"]'); fertig(p)
+    p.click('#auto [data-v="kein"]'); fertig(p); auf(p, 5); p.click('#neben .weg'); fertig(p)
     # Farben und Druck
     auf(p, 7); p.click('.fach[data-k="dach"]'); p.click('#palette button[data-id="schwarz"]'); fertig(p); check('Schwarz' in ' '.join(zustand(p)['fil']), f'Dach umgefärbt: {zustand(p)["fil"]}')
     for g in ('80', '180', '120'): setze(p, '[data-k="groesse"] input[type=text]', g); check(not zustand(p)['pr'], f'Größe {g} mm {zustand(p)["h"] or ""}')
@@ -102,9 +139,14 @@ with sync_playwright() as pw:
     check(json.dumps(zustand(p)['p'], sort_keys=True) == vorher and 'zurückgenommen' in p.inner_text('#toast'), 'hängender Rechenprozess wird neu gestartet, Änderung zurückgenommen')
     # Adresssuche
     auf(p, 1); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.click('#btnSuche'); p.wait_for_selector('.lageplan', timeout=30000); p.wait_for_timeout(600); p.screenshot(path=f'{OUT}/adresse.png')
-    check(p.locator('.lageplan .haupt').count() == 1 and 'Krüppelwalm' in p.inner_text('.plantext') and 'GeoBasis-DE' in p.inner_text('#treffer') and 'OpenStreetMap' in p.inner_text('#treffer'), 'Lageplan mit Haus, Maßen und Quellen')
-    p.click('#hausNehmen'); fertig(p); z = zustand(p); H = z['p']['haus']; check(H['l'] == 9.8 and H['b'] == 10.3 and H['g'] == 2 and z['p']['anbauten'][0]['seite'] == 'v' and z['p']['seiten']['l']['n'] == 0 and 'GeoBasis' in z['p']['quelle'] and not z['pr'], f'Haus übernommen: {H}')
-    p.evaluate("[...document.querySelectorAll('.lageplan .p')][2].dispatchEvent(new MouseEvent('click', {bubbles: true}))"); p.evaluate("[...document.querySelectorAll('.lageplan .g:not(.haupt)')].slice(-1)[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))"); p.wait_for_timeout(200); check(p.locator('.lageplan .haupt').count() == 1, 'anderes Gebäude angetippt')
+    check(p.locator('.lageplan .haupt').count() == 1 and 'Walmdach' in p.inner_text('.plantext') and 'GeoBasis-DE' in p.inner_text('#treffer') and 'OpenStreetMap' in p.inner_text('#treffer'), 'Lageplan mit Haus, Maßen und Quellen')
+    p.click('#hausNehmen'); fertig(p); z = zustand(p); H = z['p']['haus']; check(H['l'] == 9.8 and H['b'] == 10.3 and H['g'] == 2 and z['p']['anbauten'][0]['seite'] == 'v' and z['p']['seiten']['l']['n'] == 0 and H['brand'] == 'l' and z['p']['dach']['form'] == 'walm' and 'GeoBasis' in z['p']['quelle'] and not z['pr'], f'Haus übernommen: {H}')
+    p.evaluate("[...document.querySelectorAll('.lageplan .p')][2].dispatchEvent(new MouseEvent('click', {bubbles: true}))"); tippe = lambda g: (p.evaluate("(g) => document.querySelector(`.lageplan .g[data-g='${g}']`).dispatchEvent(new MouseEvent('click', { bubbles: true }))", g), p.wait_for_timeout(120))
+    # weitere Gebäude antippen: Garage und Doppelhaushälfte dazu, wieder weg, Haupthaus wechseln
+    for g in (2, 3): tippe(g)
+    check(p.locator('.lageplan .dazu').count() == 2 and 'Garage' in p.inner_text('.plantext') and 'Diese 3 Gebäude' in p.inner_text('#hausNehmen'), 'Garage und Nachbarhaus dazugenommen'); p.screenshot(path=f'{OUT}/adresse_mehrere.png')
+    p.click('#hausNehmen'); fertig(p); z = zustand(p); check([n['art'] for n in z['p']['neben']] == ['garage', 'haus'] and z['p']['neben'][1]['an'] != '' and not z['pr'] and p.evaluate('window.__hg.plan.neben.length') == 2, f'drei Gebäude übernommen, Nachbarhaus Wand an Wand ({z["p"]["neben"][1]["an"]})'); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/adresse_modell.png')
+    tippe(2); check(p.locator('.lageplan .dazu').count() == 1, 'Garage wieder weggenommen'); haupt = p.evaluate("document.querySelector('.lageplan .haupt').dataset.g"); p.click('#hausWahl button[aria-pressed="false"]'); p.wait_for_timeout(150); check(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g") != haupt, 'anderes Haus als Haupthaus gewählt'); tippe(int(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g"))); check(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g") == haupt and p.locator('.lageplan .dazu').count() == 0, 'Haupthaus abgewählt, das andere rückt nach')
     for ort, was, wort in (('viele', 'mehrere Treffer', 'Fichtenweg'), ('nichts', 'unbekannte Adresse', 'nicht zu finden'), ('leer', 'Neubau ohne 3D-Daten', 'kein amtliches 3D-Gebäude')):
         stand['ort'] = ort; p.fill('#adresse', f'Beispielstraße 5 {ort}'); p.click('#btnSuche'); p.wait_for_function("(w) => document.querySelector('#treffer').innerText.includes(w)", arg=wort, timeout=30000); check(True, was)
         if ort == 'viele': p.locator('.trefferliste button').first.click(); p.wait_for_selector('.lageplan', timeout=30000); check(True, 'Treffer angetippt, Lageplan da')

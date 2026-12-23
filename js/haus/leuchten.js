@@ -35,6 +35,7 @@ export function rastern(bild, w, h, x0, y0, px, polygone, dv) {
 
 /** Lichtstärke im Raum an einer Stelle der Hauswand (0…1), ohne die Wand selbst. */
 function lichtfeld(P) {
+  if (P.dunkel) return () => 0; // Nebengebäude ohne Teelicht
   const L = (P.teelichter.length ? P.teelichter : [[0, 0]]).map(([x, y]) => [x, y, 20]);
   return (x, y, z) => { let e = 0; for (const l of L) { const q = (x - l[0]) ** 2 + (y - l[1]) ** 2 + (z - l[2]) ** 2; e = Math.max(e, (REICH * REICH) / (q + REICH * REICH)); } return 0.1 + 0.98 * e; };
 }
@@ -48,7 +49,7 @@ export function leuchtbild(P, flaeche, px = 4) {
   for (const S of f.A) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe);
   for (const S of f.E) rastern(T, W, H, 0, y0, px, S.toPolygons(), D.stufe);
   const aussen = T.slice(); for (const S of f.I) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe); // Vorhänge und Figuren liegen innen: bei Tag nicht zu sehen
-  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, ci = w.haupt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel'].includes(d.ende[ci === 1 ? 1 : 0]);
+  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, ci = w.haupt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[ci === 1 ? 1 : 0]);
   const zw = P.gauben.filter((g) => g.art === 'zwerch' && g.seite === w.id && w.haupt); let summe = 0, unten = 0, nu = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const u = (i + 0.5) / px, z = y0 + (j + 0.5) / px, q = ort(w.r, u, -D.wand - 1), idx = j * W + i; let e = feld(q[0], q[1], z);

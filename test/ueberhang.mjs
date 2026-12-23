@@ -14,7 +14,7 @@ export function flecken(N, grenze = 39) {
     for (const t of g) { A += t.A; m += t.nz * t.A; t.v.forEach((v, i) => { for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p[v + k]); b[k + 3] = Math.max(b[k + 3], p[v + k]); } const w = t.v[(i + 1) % 3], e = [pk(v), pk(w)].sort().join('|'); if (rand.has(e)) rand.delete(e); else rand.set(e, Math.hypot(p[v] - p[w], p[v + 1] - p[w + 1], p[v + 2] - p[w + 2])); }); }
     const U = [...rand.values()].reduce((x, y) => x + y, 0);
     // breit: mittlere Breite des Flecks (bei einem Rechteck 8 × 30 mm sind das 6,3 mm, bei einem schmalen Ring dessen Breite)
-    return { A, b, w: Math.min(b[3] - b[0], b[4] - b[1]), l: Math.max(b[3] - b[0], b[4] - b[1]), breit: U ? (2 * A) / U : 0, winkel: 90 - (Math.asin(-m / A) * 180) / Math.PI };
+    return { A, b, w: Math.min(b[3] - b[0], b[4] - b[1]), l: Math.max(b[3] - b[0], b[4] - b[1]), breit: U ? (2 * A) / U : 0, winkel: 90 - (Math.asin(-m / A) * 180) / Math.PI, umriss: () => g.map((t) => t.v.map((v) => [p[v], p[v + 1]]).reverse()) };
   }).sort((x, y) => y.w - x.w || y.A - x.A);
 }
 if (process.argv[1].endsWith('ueberhang.mjs') && process.argv[2]) {

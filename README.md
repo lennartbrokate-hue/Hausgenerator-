@@ -4,6 +4,10 @@ Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S 
 
 <p><img src="bilder/haustypen.jpg" width="100%" alt="Die zehn Haustypen bei Licht: Einfamilienhaus, Friesenhaus, Fachwerkhaus, Stadtvilla, Stadthaus, Holzhaus, Bungalow, Flachdachhaus, Doppelhaushälfte und Pultdachhaus"></p>
 
+<p><img src="bilder/neu_in_1_1.jpg" width="100%" alt="Drei Modelle: Haus mit Garage, Auto, Zaun, Vordach und Dachfenstern, Doppelhaus mit Mauer, verschneites Haus mit Lichterkette bei Nacht"></p>
+
+*Seit Version 1.1: Garage, Schuppen, Carport und Nachbarhaus auf derselben Platte, Dachfenster zum Einklicken, Erker, Vordach, Zaun, Mauer, Auto, Schnee und Weihnachten.*
+
 **Online:** https://lennartbrokate-hue.github.io/Hausgenerator-/ (immer der Stand von `main`). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
 
 Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23). Geometriekern, Schrift, Prüfungen, STL und Bambu-Projektdatei stammen aus dem [Figurengenerator](https://github.com/lennartbrokate-hue/congenial-disco), der Abruf der 3D-Gebäude aus dem [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop).
@@ -14,11 +18,11 @@ Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23).
 
 1. **Haus** – Adresse suchen oder mit einem von zehn Haustypen anfangen.
 2. **Maße** – Länge und Tiefe 4 bis 24 m, 1 bis 4 Vollgeschosse, Geschosshöhe, Kniestock, Sockel.
-3. **Dach** – Satteldach, Krüppelwalm, Walmdach, Zeltdach, Mansarddach, Pultdach oder Flachdach mit Neigung, Überstand und Deckung (Dachpfannen, Schiefer, Reet, Blech, glatt), dazu Gauben, Friesengiebel und Schornstein.
-4. **Fassade** – Putz, Klinker, Fachwerk oder Holz, unten und oben getrennt, vier Fensterformen, Fensterläden. Fenster und Türen verteilt das Programm selbst. Wer es genau haben will, tippt in der Fassade auf ein Fenster und zieht es an seinen Platz.
-5. **Anbauten und Balkone** – Anbau, Querbau mit eigenem Giebel, Garage, Wintergarten, Carport, Balkon.
-6. **Garten und Schrift** – Garten, Weg, Einfahrt, Terrasse, Hecke, Bäume, Schrift vorn am Sockel, leuchtende Hausnummer neben der Tür, Widmung auf der Unterseite.
-7. **Farben und Druck** – Farben für Dach, Platte und Garten, Größe 80 bis 180 mm (längste Hausseite, Standard 120 mm), Vorhänge und kleine Figuren hinter den Scheiben, die man nur bei Licht sieht. Auf Wunsch ein Kabelausgang unten in der Rückwand, falls statt des Teelichts eine Lichterkette oder USB-LED hineinsoll.
+3. **Dach** – Satteldach, Krüppelwalm, Walmdach, Zeltdach, Mansarddach, Pultdach oder Flachdach mit Neigung, Überstand und Deckung (Dachpfannen, Schiefer, Reet, Blech, glatt), dazu Gauben, Friesengiebel, Dachfenster und Schornstein.
+4. **Fassade** – Putz, Klinker, Fachwerk oder Holz, unten und oben getrennt, vier Fensterformen, Fensterläden. Fenster und Türen verteilt das Programm selbst. Wer es genau haben will, tippt in der Fassade auf ein Fenster und zieht es an seinen Platz. Das geht auch mit Dachfenstern. Für Doppel- und Reihenhäuser gibt es je Seite den Haken „Nachbarhaus Wand an Wand“: Dort gibt es keine Fenster, und das Dach endet gerade.
+5. **Anbauten, Garagen** – am Haus: Anbau, Querbau mit eigenem Giebel, Garage, Wintergarten, Carport, Erker (auch im Obergeschoss), Balkon, Vordach. Frei auf dem Grundstück: bis zu fünf Garagen, Schuppen, Carports und Häuser, auch Wand an Wand als Doppelhaus oder Reihenhaus. In der kleinen Ansicht von oben lassen sie sich verschieben.
+6. **Garten, Winter, Schrift** – Garten, Weg, Einfahrt, Terrasse, Hecke, Zaun oder Mauer, Auto, Bäume, Schrift vorn am Sockel, leuchtende Hausnummer neben der Tür, Widmung auf der Unterseite. Für den Winter: Schnee auf Dach und Garten, Weihnachtsfenster mit Baum, Stern und Schwibbogen, Lichterkette unter dem Dachrand.
+7. **Farben und Druck** – Farben für Dach, Platte, Garten und Zubehör, Größe 80 bis 180 mm (längste Hausseite, Standard 120 mm), Vorhänge und kleine Figuren hinter den Scheiben, die man nur bei Licht sieht. Auf Wunsch ein Kabelausgang unten in der Rückwand, falls statt des Teelichts eine Lichterkette oder USB-LED hineinsoll.
 
 **Licht an** zeigt das Haus bei Nacht, das Haus-Symbol nimmt das Dach ab. Downloads: **Bambu-Studio-Projekt (.3mf)**, **STL-Teile**, **Prüfbericht** und ein **Bild bei Licht**. „Link“ kopiert eine Adresse, in der alle Einstellungen stecken. „Speichern“ und „Laden“ machen dasselbe als Datei.
 
@@ -28,7 +32,9 @@ Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23).
 
 <p><img src="bilder/adresse.jpg" width="100%" alt="Lageplan mit gewähltem Haus und daraus gebautem Modell, Adresse erfunden"></p>
 
-Das Programm sucht die Adresse, lädt die amtlichen 3D-Gebäude der Umgebung (LoD2, nur Deutschland) und zeigt einen Lageplan. Daraus kommen Länge, Tiefe, Höhe, Dachform, Dachneigung und Anbauten. Das richtige Haus antippen, Vorderseite wählen, übernehmen, danach im Baukasten anpassen. Steht ein Nachbarhaus Wand an Wand, bekommt diese Seite keine Fenster.
+Das Programm sucht die Adresse, lädt die amtlichen 3D-Gebäude der Umgebung (LoD2, nur Deutschland) und zeigt einen Lageplan. Daraus kommen Länge, Tiefe, Höhe, Dachform, Dachneigung und Anbauten. **Alle Gebäude antippen, die mit aufs Modell sollen**, zum Beispiel auch die Garage daneben oder die andere Doppelhaushälfte. Noch einmal tippen nimmt ein Gebäude wieder weg. Dann die Vorderseite wählen, übernehmen und im Baukasten anpassen.
+
+Jedes Gebäude steht an seinem echten Platz, auch schräg zum Haus. Reicht die Druckplatte nicht, rücken die Gebäude zusammen, erst danach wird das Haus kleiner. Das Programm sagt es dazu. Steht ein Nachbarhaus Wand an Wand, bekommt diese Seite keine Fenster, und das Dach geht glatt durch.
 
 **Nicht in den Daten:** Fenster, Türen, Gauben, Schornstein, Dachüberstand, Fassade und Farben. Die ergänzt das Programm nach Erfahrungswerten. Neubauten fehlen oft noch. Maße deshalb immer mit dem echten Haus vergleichen.
 
@@ -43,25 +49,29 @@ Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als L
 - **Haus in Jadeweiß, ohne Füllmuster:** Wand 2,4 mm, Rahmen und Sprossen dünner, Scheiben 0,8 mm. Je dünner, desto heller leuchtet es. Das Haus steht aufrecht auf dem Druckbett. Alle Kanten im Relief sind unten auf 45° abgeschrägt.
 - **Dach als eigenes Teil zum Abnehmen:** Es wird auf der Traufe stehend gedruckt und ist innen hohl, damit Licht in Giebel und Gauben kommt.
 - **Grundplatte mit Garten:** unten Platte und Wege, oben Rasen, Hecke, Bäume und Schrift. Ein Farbwechsel, kein Reinigungsturm.
+- **Dachfenster zum Einklicken:** Sie werden flach liegend in Jadeweiß gedruckt und von außen ins Dach gedrückt. Oben greift ein fester Haken hinter die Dachhaut, unten eine Federzunge. Die Zunge biegt sich in der Druckebene, rechnerisch um 1 bis 1,6 %. Die Gaubenfenster haben Klemmrippen und halten ohne Kleber. Wie stramm beides sitzt, zeigt erst die Passprobe (`werkzeug/passprobe_klick.mjs`), einzustellen in `js/haus/fenstermasse.js`.
+- **Nebengebäude** haben eigene Wände, ein eigenes Dach und einen eigenen Kragen. Ein Teelichtplatz kommt nur hinein, wenn ein übliches LED-Teelicht passt (innen 41,5 mm breit, 36 mm hoch). Einzelgaragen bleiben deshalb dunkel.
+- **Zaun und Mauer** sind flache Streifen, die in einer 2 mm tiefen Nut am Rand der Platte stecken. **Vordächer** haben zwei Zapfen für die Wand. Das **Auto** ist eine einfache eigene Form ohne Vorbild.
+- **Schnee:** Dächer beginnen unten in der Dachfarbe und wechseln einmal zu Weiß. Alle Teile einer Platte wechseln in derselben Schicht, es bleibt ohne Reinigungsturm. Weißes Dach lässt bei Licht etwas durchschimmern.
 - **Keine Stützen:** Schrägen im Inneren haben mindestens 40°. Frei überbrückt werden höchstens 9 mm, etwa die Decke hinter einer Gaube. Ausnahme ist der Krüppelwalm: Über der Giebelwand liegt eine verdeckte Brücke von bis zu 36 mm, dort ist deshalb mehr Luft.
 - **Dachüberstand am Giebel erst ab 40° Neigung.** Flacher hinge er beim Druck in der Luft. Dann stehen die Giebelwände bündig.
-- **Projektdatei:** P1S mit 0,4-mm-Düse, Textured PEI, Prozess 0,20 mm Standard. Haus mit 0,16 mm Schichten (wählbar 0,12 oder 0,20), nur Wände, Arachne, Naht hinten, 5 mm Rand.
+- **Projektdatei:** P1S mit 0,4-mm-Düse, Textured PEI, Prozess 0,20 mm Standard. Haus mit 0,16 mm Schichten (wählbar 0,12 oder 0,20), nur Wände, Arachne, Naht hinten, 5 mm Rand. Kleine Dächer und Vordächer 3 mm Rand, das große Dach ohne.
 
 | Haustyp | Größe | Haus | Dach | Grundplatte | Zusammen |
 |---|---|---|---|---|---|
-| Einfamilienhaus | 120 mm | 3 h 26 min | 3 h 38 min | 2 h 49 min | 9 h 53 min, 230 g |
+| Einfamilienhaus | 120 mm | 3 h 29 min | 3 h 38 min | 2 h 49 min | 9 h 56 min, 230 g |
 | Friesenhaus | 120 mm | 5 h 49 min | 3 h 04 min | 2 h 11 min | 11 h 04 min, 172 g |
 | Fachwerkhaus | 120 mm | 6 h 22 min | 3 h 31 min | 2 h 26 min | 12 h 19 min, 210 g |
-| Flachdachhaus | 120 mm | 3 h 47 min | 45 min | 3 h 07 min | 7 h 39 min, 224 g |
-| Stadthaus, drei Geschosse | 120 mm | 12 h 20 min | 4 h 54 min | 3 h 05 min | 20 h 19 min, 381 g |
+| Flachdachhaus | 120 mm | 4 h 02 min | 45 min | 3 h 07 min | 7 h 54 min, 225 g |
+| Stadthaus, drei Geschosse | 120 mm | 12 h 29 min | 4 h 54 min | 3 h 05 min | 20 h 28 min, 381 g |
 
 Richtwerte aus 30 Testschnitten mit PrusaSlicer (Abweichung dort höchstens 12 %), noch nicht an echten Drucken geprüft. Klinker dauert am längsten, weil die Düse an jeder Fuge abbiegt.
 
 ## Zusammenbau
 
-1. Den Druckrand unten am Haus abziehen, sonst sitzt es nicht in der Grundplatte.
-2. Gaubenfenster von vorn in die Taschen im Dach drücken, je ein kleiner Tropfen Sekundenkleber. Balkon und Carport stecken.
-3. Haus über den Kragen auf die Grundplatte stülpen.
+1. Den Druckrand unten an den Gebäuden abziehen, sonst sitzen sie nicht in der Grundplatte.
+2. Dachfenster ins Dach klicken, erst oben, dann unten. Gaubenfenster von vorn in ihre Taschen drücken. Vordach, Balkon und Carport stecken, Zaun oder Mauer in die Nuten kleben.
+3. Haus und Nebengebäude über die Kragen auf die Grundplatte stülpen.
 4. **LED-Teelicht** (bis Ø 40 mm) in die Mulde stellen und das Dach aufsetzen. Es greift mit einer Nut in die Feder auf der Hauswand.
 
 **Nur LED, keine echte Kerze:** PLA wird ab etwa 55 °C weich und kann brennen. Wie hoch das Teelicht sein darf, steht im Ergebnis.
@@ -80,13 +90,14 @@ Startwerte, noch nicht im Druck erprobt: 0,3 mm Luft am Kragen, 0,2 mm am Dach, 
 ## Dateien
 
 - `index.html`, `style.css` – Seite
-- `js/app.js` – Oberfläche, `js/fassadenbild.js` – Fassade zum Antippen und Ziehen, `js/preview.js` – 3D-Ansicht bei Tag und bei Licht
+- `js/app.js` – Oberfläche, `js/fassadenbild.js` – Fassade zum Antippen und Ziehen, `js/lageplanbild.js` – Grundstück von oben, `js/preview.js` – 3D-Ansicht bei Tag und bei Licht
 - `js/worker.js` – Rechenprozess im Hintergrund, `js/modell.js` – Teile und Druckplatten, `js/export.js` – Richtwerte, Prüfbericht, 3MF, STL
 - `js/params.js` – Druckwerte, Farben, Haustypen, Grenzen
-- `js/haus/plan.js` – aus Metern wird der Bauplan in Millimetern (Wände, Dach, Fenster, Gauben, Anbauten), reine Zahlen
-- `js/haus/fassade.js`, `dach.js`, `garten.js`, `platte.js`, `bau.js` – die Körper dazu, `leuchten.js` – wie hell welche Stelle leuchtet
+- `js/haus/plan.js` – aus Metern wird der Bauplan in Millimetern (Wände, Dach, Fenster, Gauben, Anbauten), `grundstueck.js` – stellt alle Gebäude und das Auto auf die Platte, `lage.js` – Abstände gedrehter Vierecke, alles reine Zahlen
+- `js/haus/fassade.js`, `dach.js`, `dachfenster.js`, `zubehoer.js` (Vordach, Zaun, Mauer, Auto), `garten.js`, `platte.js`, `bau.js` – die Körper dazu, `leuchten.js` – wie hell welche Stelle leuchtet
 - `js/adresse/` – Adresssuche, 3D-Gebäude laden, Maße und Dachform daraus ableiten
 - `js/lib/` – aus Figurengenerator und Generator 3D-Shop übernommen, `js/vendor.js` – Bibliotheken über jsDelivr (feste Versionen)
+- `werkzeug/passprobe_klick.mjs` – Passprobe für Dachfenster und Gaubenfenster
 - `test/` – Tests und Bilder für diese Seite
 - `Liste_naechste_Version.md` – Wünsche und offene Punkte
 
@@ -102,20 +113,23 @@ npm install manifold-3d@3.5.5 fflate@0.8.2 opentype.js@1.3.4 @fontsource/fira-sa
 node --import ./test/register.mjs test/zufall_test.mjs 300      # Zufallshäuser bauen und prüfen
 node --import ./test/register.mjs test/adresse_test.mjs         # Maße und Dachform aus echten 3D-Gebäuden
 node --import ./test/register.mjs test/passprobe_test.mjs 100   # alle Teile zusammensetzen: durchdringt sich etwas?
+node --import ./test/register.mjs test/klick_test.mjs           # sitzen und halten die Dachfenster in jeder Dachform?
 node --import ./test/register.mjs test/ueberhang.mjs efh villa  # freie Unterseiten je Haustyp
 python3 test/browser_test.py                                    # alle Knöpfe, Dateien, Adresssuche (Playwright, Chrome)
 python3 test/phone_test.py                                      # sechs Bildschirmgrößen, echte Touch-Ereignisse
 node --import ./test/register.mjs test/export.mjs Ordner efh    # Projektdatei, STL und Prüfbericht ohne Browser
-python3 test/eichung.py                                            # Testschnitte mit PrusaSlicer für die Richtwerte
+python3 test/eichung.py                                         # Testschnitte mit PrusaSlicer für die Richtwerte
+python3 test/teile_schnitt.py efh '{"vordach":"giebel"}'        # jedes Teil einzeln schneiden, Warnungen ansehen
 python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für diese Seite und Schritt 1
 ```
 
-**Stand 23.12.2026, Version 1.0:**
+**Stand 23.12.2026, Version 1.1:**
 
-- Zufallstest: 400 von 400 Häusern ohne Fehler (davor 700 von 700 mit dem Stand vom Vortag).
-- Passprobe im Rechner: 510 Häuser zusammengesetzt, kein Teil durchdringt ein anderes.
-- Adresstest: 225 Gebäude einer echten Kachel gelesen, First bei 75 von 80 Häusern in Wohnhausgröße höchstens 0,6 m daneben, 40 davon gebaut.
-- Browser-Test 63, Handy-Test 50 Prüfungen, alles in Ordnung.
-- Projektdateien aller zehn Vorlagen mit dem Prüfer aus dem Generator 3D-Shop geprüft, 30 Testschnitte mit PrusaSlicer.
+- Zufallstest: 600 von 600 Häusern ohne Fehler, mit Nebengebäuden, Dachfenstern, Zaun und Schnee.
+- Passprobe im Rechner: gut 500 Häuser zusammengesetzt, kein Teil durchdringt ein anderes.
+- Dachfenster: 124 Stück in allen Dachformen. Jedes sitzt, rastet ein und lässt Licht durch, alles rechnerisch.
+- Adresstest: 225 Gebäude einer echten Kachel gelesen, First bei 75 von 80 Häusern in Wohnhausgröße höchstens 0,6 m daneben, 40 davon gebaut. 47 Häuser zusammen mit ihren Nachbargebäuden ausgewählt, keines fehlt im Modell.
+- Browser-Test 104, Handy-Test 53 Prüfungen, alles in Ordnung.
+- Projektdateien aller zehn Vorlagen und zweier Modelle mit vielen Extras mit dem Prüfer aus dem Generator 3D-Shop geprüft, dazu 30 Testschnitte mit PrusaSlicer für die Richtwerte.
 
-**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht und echte Handys. Die Adresssuche läuft im Test mit nachgebildeten Antworten, online hat Lennart sie am 23.12.2026 ausprobiert.
+**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit, Sitz der Dachfenster und echte Handys. Die Adresssuche läuft im Test mit nachgebildeten Antworten. Version 1.0 hat Lennart am 23.12.2026 online ausprobiert, das Antippen mehrerer Gebäude noch nicht.

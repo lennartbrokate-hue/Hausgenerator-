@@ -5,6 +5,7 @@
 import { DRUCK as D, zufall } from '../params.js';
 import { poly2, rechteck, rechtecke, union2, diff2, inter2, offset2, istLeer, leer2, prisma, quader, huelle, union3, diff3, inter3, lege, schiebe3, leer3 } from '../lib/geo.js';
 import { wert, einhuellende, giebelUmriss, rahmen, ort } from './plan.js';
+import { KLICK } from './fenstermasse.js';
 
 const W = D.wand, S = D.dachSpiel, BRUECKE = 0.8;
 const Z = [0, 0, 1];
@@ -40,7 +41,7 @@ function zacken(linien, lv, st) {
 function xEnde(d, i, z) {
   const e = d.ende[i];
   if (e === 'walm') return rBei(d.xaussen, z);
-  if (e === 'ueber') return d.a + d.og;
+  if (e === 'ueber') return d.a + d.og; if (e === 'nachbar') return d.a;
   if (e === 'krueppel') return z <= d.kw.z ? d.a + d.og : d.a + d.og - (z - d.kw.z) / d.kw.t;
   if (e === 'buendig') return d.a - W - S;
   return d.a - 0.3; // Anschluss an eine Wand
@@ -66,7 +67,7 @@ function gratbalken(p, q, seite, fall, b, h) {
 
 /** Äußerer Dachkörper mit Reihen, Fugen und First, ohne Hohlräume. x0/x1 begrenzen das Dach zusätzlich. */
 export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
-  const lv = hoehen(d), st = STUFE[d.deckung] || 0, Y = zacken(d.aussen, lv, st), yb = d.b + d.o;
+  const lv = hoehen(d), st = d.schnee ? 0 : STUFE[d.deckung] || 0, Y = zacken(d.aussen, lv, st), yb = d.b + d.o;
   const profY = poly2([[[-yb, 0], [yb, 0], ...Y, ...Y.slice().reverse().map(([r, z]) => [-r, z])]]);
   const X = [0, 1].map((i) => (d.ende[i] === 'buendig' ? d.a : d.ende[i] === 'walm' ? d.a + d.o + 1 : xEnde(d, i, 0)));
   const xl = Math.max(x0, -X[0]), xr = Math.min(x1, X[1]);
@@ -78,6 +79,7 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
     return null;
   };
   const wl = walmPkt(0), wr = walmPkt(1);
+  if (d.schief) for (const [w, x] of [[wr, -xl], [wl, xr]]) { const j = w ? w.findIndex((q) => q[0] < -x - 1) : -1; if (j > 0) { const [a, b] = [w[j - 1], w[j]], t = (a[0] + x + 1) / (a[0] - b[0]); w.splice(j, w.length, [-x - 1, a[1] + (b[1] - a[1]) * t]); } } // Walm endet an der Brandwand
   if (wl || wr) {
     const hoch = d.hf + 2, re = wr ? [...wr, [wr[wr.length - 1][0], hoch]] : [[xr + 2, 0], [xr + 2, hoch]], li = wl ? [...wl, [wl[wl.length - 1][0], hoch]] : [[-xl + 2, 0], [-xl + 2, hoch]];
     // spitze Enden (Zelt) dürfen sich in der Mitte treffen
@@ -86,18 +88,18 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
   // Fugen je Dachfläche
   const weg = [], dazu = [];
   const flaeche = (n, u, linien, breite, zVon = d.c0, zBis = d.hf) => {
-    const seg = d.knick && linien.length > 1 ? [[d.c0, d.knick.z], [d.knick.z, d.hf]] : [[zVon, zBis]];
-    for (const [z0, z1] of seg) {
-      const r0 = rBei(linien, z0 + 1e-6), r1 = rBei(linien, z1 - 1e-6), l = Math.hypot(r0 - r1, z1 - z0), s = (z1 - z0) / l, c = (r0 - r1) / l;
+    const deckel = d.schief && linien === d.xaussen ? wert(d.xaussen, -d.a) : Infinity, seg = d.knick && linien.length > 1 ? [[d.c0, d.knick.z], [d.knick.z, d.hf]] : [[zVon, zBis]];
+    for (const [z0, z1a] of seg) {
+      const z1 = Math.min(z1a, deckel); if (z1 < z0 + 0.5) continue; const r0 = rBei(linien, z0 + 1e-6), r1 = rBei(linien, z1 - 1e-6), l = Math.hypot(r0 - r1, z1 - z0), s = (z1 - z0) / l, c = (r0 - r1) / l;
       const zs = [z0, ...(d.kw && z0 < d.kw.z && z1 > d.kw.z ? [d.kw.z] : []), z1], re = zs.map((z) => [breite(1, z), (z - z0) / s]), li = zs.map((z) => [-breite(0, z), (z - z0) / s]);
-      const F = poly2([[...re, ...li.reverse()]]); if (istLeer(F)) continue;
+      const vA = re[0][1], vE = re[re.length - 1][1], F = d.schief ? inter2(poly2([[[-999, vA], ...re, [-999, vE]]]), poly2([[[999, vE], ...li.slice().reverse(), [999, vA]]])) : poly2([[...re, ...li.reverse()]]); if (istLeer(F)) continue;
       const m = muster(d, F, lv.filter((z) => z >= z0 - 1e-6 && z <= z1 + 1e-6).map((z) => (z - z0) / s), Math.max(...re.map((q) => q[0]), 1), start + Math.round(n[0] * 3 + n[1] * 7));
       const V = [-n[0] * c, -n[1] * c, s], N = [n[0] * s, n[1] * s, c], o = [n[0] * r0, n[1] * r0, z0];
       if (!istLeer(m.weg)) weg.push(lege(prisma(m.weg, -0.35, 1.4), [u[0], u[1], 0], V, N, o));
       if (!istLeer(m.dazu)) dazu.push(lege(prisma(m.dazu, -0.4, 0.6), [u[0], u[1], 0], V, N, o));
     }
   };
-  const breitX = (i, z) => Math.min(xEnde(d, i, z), i ? xr : -xl);
+  const breitX = (i, z) => Math.min(xEnde(d, i, z), i ? xr : -xl); if (d.schnee) return K; // unter Schnee sind die Flächen glatt
   flaeche([0, -1], [1, 0], d.aussen, breitX);
   flaeche([0, 1], [-1, 0], d.aussen, (i, z) => breitX(1 - i, z));
   for (const i of [0, 1]) {
@@ -108,19 +110,19 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
   if (weg.length) K = diff3(K, union3(weg));
   // First und Grate
   const reet = d.deckung === 'reet', fb = reet ? 4.2 : 1.5, fh = reet ? 1.5 : 0.75, tf = d.aussen[d.aussen.length - 1].t, balken = [];
-  const f0 = Math.max(x0, -Math.max(0, xEnde(d, 0, d.hf - 1e-4))), f1 = Math.min(x1, Math.max(0, xEnde(d, 1, d.hf - 1e-4)));
+  const halb = (x) => (d.schief ? x : Math.max(0, x)), f0 = Math.max(x0, -halb(xEnde(d, 0, d.hf - 1e-4))), f1 = Math.min(x1, halb(xEnde(d, 1, d.hf - 1e-4)));
   if (f1 - f0 > 0.4) balken.push(gratbalken([f0, 0, d.hf], [f1, 0, d.hf], [0, 1], tf, fb, fh));
   if (!reet) for (const i of [0, 1]) {
     if (d.ende[i] !== 'walm' && d.ende[i] !== 'krueppel') continue;
     const e = i ? 1 : -1, zs = d.ende[i] === 'krueppel' ? [d.kw.z, d.hf] : [d.c0, ...(d.knick ? [d.knick.z] : []), d.hf];
     for (let j = 0; j + 1 < zs.length; j++) for (const g of [-1, 1]) {
-      const P = [zs[j], zs[j + 1]].map((z, q) => [e * Math.max(0, xEnde(d, i, z + (q ? -1e-5 : 1e-5))), g * rBei(d.aussen, z + (q ? -1e-5 : 1e-5)), z]), dx = P[0][0] - P[1][0], dy = P[0][1] - P[1][1], l = Math.hypot(dx, dy);
+      const P = [zs[j], zs[j + 1]].map((z, q) => [e * halb(xEnde(d, i, z + (q ? -1e-5 : 1e-5))), g * rBei(d.aussen, z + (q ? -1e-5 : 1e-5)), z]), dx = P[0][0] - P[1][0], dy = P[0][1] - P[1][1], l = Math.hypot(dx, dy), g0 = -e * (d.ende[1 - i] === 'nachbar' ? d.a : d.a - W - S - 0.4); if (d.schief && e * P[1][0] < e * g0) { const t = (P[0][0] - g0) / dx; if (t < 0.02) continue; P[1] = P[0].map((v, q) => v + (P[1][q] - v) * t); } // bis zur Brandwand
       if (l < 0.5) continue;
       const q = [-dy / l, dx / l], t1 = d.knick ? d.aussen[j].t : d.aussen[0].t; balken.push(gratbalken(P[0], P[1], q, t1 * Math.abs(q[1]), 1.2, 0.7));
     }
   }
   if (!dazu.length && !balken.length) return K;
-  return inter3(union3([K, ...dazu, ...balken]), quader(-999, -999, 0, 999, 999, 999));
+  const g = (i) => (d.ende[i] === 'nachbar' || (d.schief && d.ende[i] === 'buendig') ? d.a : 999); return inter3(union3([K, ...dazu, ...balken]), quader(-g(0), -999, 0, g(1), 999, 999)); // Gratbalken enden an der gemeinsamen Wand
 }
 
 /** Lichtraum unter dem Dach (nach unten offen). */
@@ -137,7 +139,7 @@ export function lichtraum(d, x0 = -Infinity, x1 = Infinity) {
     if (d.ende[i] === 'walm') L = d.xlicht;
     else if (d.ende[i] === 'krueppel') { const t = Math.max(d.kw.t, 0.84); const z0 = d.kw.z - d.H * Math.hypot(1, d.kw.t), rTop = d.a + d.og - (d.hf - d.kw.z) / d.kw.t; L = d.kw.t >= 0.84 ? [{ r0: d.a + d.og, z0, t }] : [{ r0: rTop, z0: z0 + (d.a + d.og - rTop) * d.kw.t, t }]; }
     if (!L) { grenze.push(null); continue; }
-    const pts = einhuellende(L, d.ende[i] === 'walm' ? d.fx : 0, X[i] + 2).filter((q) => q[1] > -3); grenze.push(pts);
+    const pts = einhuellende(L, d.ende[i] === 'walm' ? Math.max(d.fx, -X[1 - i] - 2) : 0, X[i] + 2).filter((q) => q[1] > -3); grenze.push(pts);
   }
   if (grenze[0] || grenze[1]) {
     const h = d.hf + 5, seite = (g, X0) => (g ? [[g[g.length - 1][0], -3], ...g.slice().reverse(), [g[0][0], h]] : [[X0 + 3, -3], [X0 + 3, h]]);
@@ -223,27 +225,57 @@ function schornstein(x, y, bx, by, zu, zo) {
   return diff3(union3([quader(x - h, y - g, zu, x + h, y + g, zo), huelle([...box(0, zo - 2.2), ...box(e, zo - 2.2 + e), ...box(e, zo - 0.6)])]), quader(x - h + 1.3, y - g + 1.3, zo - 1.8, x + h - 1.3, y + g - 1.3, zo + 1));
 }
 
+/** Öffnung für ein Dachfenster: Auflage außen, Durchbruch durch die Dachhaut, Tasche für die Haken und ein senkrechter Schacht zum Lichtraum. */
+function fensteroeffnung(F, r) {
+  const { M, c, s, lippe } = F, U = [r.u[0], r.u[1], 0], V = [-r.n[0] * c, -r.n[1] * c, s], N = [r.n[0] * s, r.n[1] * s, c], w0 = F.r0 - F.l0 * c - F.tief, o = ort(r, F.u, w0), O = [o[0], o[1], F.z0 + F.l0 * s], h = M.bo / 2, dd = lippe + 2.4;
+  const an = (y, z) => [w0 - y * c + z * s, O[2] + y * s + z * c], [a0, za] = an(-0.9, -dd + 0.1), [a1, zb] = an(M.ho + 0.9, -dd + 0.1);
+  return [
+    lege(union3([prisma(rechteck(-F.b / 2 - 0.25, -KLICK.unten - 0.25, F.b / 2 + 0.25, M.ho + KLICK.ueber + 0.25), 0, 4), prisma(rechteck(-h, 0, h, M.ho), -lippe - 0.3, 1), prisma(rechteck(-h, -0.9, h, M.ho + 0.9), -dd, -lippe)]), U, V, N, O),
+    lege(prisma(poly2([[[a1, -1], [a0, -1], [a0, za], [a1, zb]]]), -F.u - h, -F.u + h), [r.n[0], r.n[1], 0], Z, [-r.u[0], -r.u[1], 0], [r.o[0], r.o[1], 0]),
+  ];
+}
+/** Lage eines Dachfensters im Achsenkreuz des Dachs (Achsen X, Y, Z und Ursprung des liegend gedruckten Teils). */
+export function fensterlage(d, F) {
+  if (F.platte) { const L = plattenlage(d), y = F.v - F.M.mitte, oben = (d.form === 'flach' ? d.dick - 0.8 : d.dick) + KLICK.rand, p = (u, v, w) => [0, 1, 2].map((i) => L.U[i] * u + L.V[i] * v + L.N[i] * w + L.O[i]); return [L.U.map((v) => -v), L.V, L.N.map((v) => -v), p(F.u, y, oben)]; }
+  const r = rahmen(-d.a, -d.b, d.a, d.b)[['v', 'r', 'h', 'l'][F.ci]], { c, s } = F, w0 = F.r0 - F.l0 * c - F.tief, o = ort(r, F.u, w0 + s * KLICK.rand);
+  return [[-r.u[0], -r.u[1], 0], [-r.n[0] * c, -r.n[1] * c, s], [-r.n[0] * s, -r.n[1] * s, -c], [o[0], o[1], F.z0 + F.l0 * s + c * KLICK.rand]];
+}
+
+export const SCHNEE = { dick: 0.8, ab: 5.0, platte: 2.2, aufPlatte: 1.2 }; // Schneehöhe; ab hier Schnee auf der Kappe; Farbwechsel und Schnee auf Dachplatten
+/** Dach unter Schnee: gleiche Form, glatt und rundum um die Schneehöhe angehoben. Unten beginnt der Schnee mit einer Schräge von 45°. */
+function verschneit(d, ab) {
+  const hub = (g) => ({ ...g, z0: g.z0 + SCHNEE.dick * Math.hypot(1, g.t) }), D2 = { ...d, schnee: true, deckung: 'glatt', aussen: d.aussen.map(hub), hf: d.hf + SCHNEE.dick * Math.hypot(1, d.aussen[d.aussen.length - 1].t) };
+  if (d.xaussen) D2.xaussen = d.xaussen.map(hub); if (d.kw) D2.kw = { ...d.kw, z: d.kw.z + SCHNEE.dick * Math.hypot(1, d.kw.t) }; if (d.knick) { const [g, q] = D2.aussen, r = (g.z0 + g.r0 * g.t - q.z0 - q.r0 * q.t) / (g.t - q.t); D2.knick = { r, z: wert(D2.aussen, r) }; }
+  const y = rBei(d.aussen, ab), x = [0, 1].map((i) => (d.ende[i] === 'walm' ? rBei(d.xaussen, ab) : 400)), H = 400, K = [];
+  for (const [z, e] of [[ab, 0], [ab + H, H]]) for (const [sx, xx] of [[-1, x[0]], [1, x[1]]]) for (const sy of [-1, 1]) K.push([sx * (xx + e), sy * (y + e), z]);
+  return { D2, kegel: huelle(K) };
+}
+
 /**
- * Dachkappe in eigener Lage (z = 0 liegt auf dem Druckbett). gauben: nur beim Haupthaus. kamin = { x, y, b, t, hoch }.
+ * Dachkappe in eigener Lage (z = 0 liegt auf dem Druckbett). gauben und fenster: nur beim Haupthaus. kamin = { x, y, b, t, hoch }.
+ * Mit schnee = Höhe des Farbwechsels kommt { unten, schnee } zurück: Ziegel an der Traufe, darüber alles weiß.
  */
-export function kappe(d, { gauben = [], kamin = null, start = 5 } = {}) {
-  const r = rahmen(-d.a, -d.b, d.a, d.b), RK = [r.v, r.r, r.h, r.l], dazu = [dachkoerper(d, -Infinity, Infinity, start)], weg = [lichtraum(d), federn(d, 0.25)];
-  for (const i of [0, 1]) if (['ueber', 'buendig', 'krueppel'].includes(d.ende[i])) { const s = giebelschlitz(d, i); if (s) weg.push(s); }
-  if (kamin) { const zmin = wert(d.aussen, Math.abs(kamin.y) + kamin.t / 2), z2 = d.xaussen ? Math.min(zmin, wert(d.xaussen, Math.abs(kamin.x) + kamin.b / 2)) : zmin; dazu.push(schornstein(kamin.x, kamin.y, kamin.b, kamin.t, Math.max(0, z2 - 1.2), kamin.hoch)); }
+export function kappe(d, { gauben = [], kamin = null, start = 5, fenster = [], schnee = 0 } = {}) {
+  const r = rahmen(-d.a, -d.b, d.a, d.b), RK = [r.v, r.r, r.h, r.l], weiss = [], weg = [lichtraum(d), federn(d, 0.25)], dach = (q, x0, x1, st, wo = (m) => m) => { dazu.push(wo(dachkoerper(q, x0, x1, st))); if (schnee) { const { D2, kegel } = verschneit(q, schnee); weiss.push(wo(inter3(dachkoerper(D2, x0, x1, st), kegel))); } }, dazu = [];
+  dach(d, -Infinity, Infinity, start); const beide = (...L) => { dazu.push(...L); weiss.push(...L); };
+  for (const i of [0, 1]) if (['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[i])) { const s = giebelschlitz(d, i); if (s) weg.push(s); }
+  if (kamin) { const zmin = wert(d.aussen, Math.abs(kamin.y) + kamin.t / 2), z2 = d.xaussen ? Math.min(zmin, wert(d.xaussen, Math.abs(kamin.x) + kamin.b / 2)) : zmin; beide(schornstein(kamin.x, kamin.y, kamin.b, kamin.t, Math.max(0, z2 - 1.2), kamin.hoch)); }
   for (const G of gauben) {
     const q = RK[G.ci];
-    if (G.art !== 'zwerch' && G.art !== 'quer') { const g = gaube(G, q); dazu.push(...g.dazu); weg.push(...g.weg); continue; }
+    if (G.art !== 'zwerch' && G.art !== 'quer') { const g = gaube(G, q); beide(...g.dazu); weg.push(...g.weg); continue; }
     // Friesengiebel und Querbau: Querdach mit First nach außen; x' nach außen (Hauswand bei 0, Giebel bei vor), y' längs der Wand
     const c = ort(q, G.u, 0), lage = (m) => lege(m, [q.n[0], q.n[1], 0], [q.u[0], q.u[1], 0], Z, [c[0], c[1], 0]);
     let lo = 0, hi = G.tief; for (let j = 0; j < 40; j++) { const m = (lo + hi) / 2; if (wert(G.lin, G.tief - m) < G.d.hf) lo = m; else hi = m; }
     const vor = G.vor || 0, bis = hi + 1.5, H = { ...G.d, a: bis + vor, ende: ['wand', G.d.ende[1]] }, ver = (m) => lage(schiebe3(m, -bis, 0, 0));
-    dazu.push(ver(dachkoerper(H, 0, Infinity, start + 3))); if (vor > 9) weg.push(ver(schiebe3(federn({ ...G.d, a: vor / 2, ende: ['wand', G.d.ende[1]] }, 0.25), bis + vor / 2, 0, 0)));
+    dach(H, 0, Infinity, start + 3, ver); if (vor > 9) weg.push(ver(schiebe3(federn({ ...G.d, a: vor / 2, ende: ['wand', G.d.ende[1]] }, 0.25), bis + vor / 2, 0, 0)));
     weg.push(ver(giebelschlitz(H, 1)));
     // der Lichtraum darf das Hauptdach nicht durchstoßen: nur so weit nach innen, bis dessen Lichtraum hoch genug ist
     let ql = bis; for (let m = 0; m < bis; m += 0.4) if (wert(G.lic, G.tief - m) >= wert(G.d.licht, 0) - 0.05) { ql = m + 1; break; }
     weg.push(ver(lichtraum(H, bis - ql)));
   }
-  return diff3(union3(dazu), union3(weg.filter((m) => m && !m.isEmpty())));
+  for (const F of fenster) weg.push(...fensteroeffnung(F, RK[F.ci]));
+  const ab = union3(weg.filter((m) => m && !m.isEmpty())), ganz = diff3(union3(dazu), ab); if (!schnee) return ganz;
+  const G9 = 999; return { unten: inter3(ganz, quader(-G9, -G9, -1, G9, G9, schnee)), schnee: inter3(diff3(union3(weiss), ab), quader(-G9, -G9, schnee, G9, G9, G9)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -251,12 +283,13 @@ export function kappe(d, { gauben = [], kamin = null, start = 5 } = {}) {
 // ---------------------------------------------------------------------------
 /** Lage der Platte im Achsenkreuz des Dachs: u längs der Traufe, v die Schräge hinauf, w senkrecht dazu. */
 export function plattenlage(d) { const c = Math.cos((d.p * Math.PI) / 180), s = Math.sin((d.p * Math.PI) / 180); return { U: [1, 0, 0], V: [0, c, s], N: [0, -s, c], O: [0, -d.b, 0], lang: (2 * d.b) / c, c, s }; }
-export function dachplatte(d, { kamin = null, glas = false } = {}) {
+export function dachplatte(d, { kamin = null, glas = false, fenster = [], schnee = false } = {}) {
   const Lg = plattenlage(d), o = d.o, x = d.a + o, v0 = -o, v1 = Lg.lang + (d.wand ? -0.3 : o), F = rechteck(-x, v0, x, v1), h = d.dick;
   let K = prisma(F, 0, h); const weg = [], dazu = [];
   if (glas) { // Wintergarten: Glasfelder zwischen Sparren
     const n = Math.max(1, Math.round((2 * d.a) / 9)), f = (2 * d.a - 2 * 1.6 - (n - 1) * 1.4) / n, r = []; for (let i = 0; i < n; i++) { const a = -d.a + 1.6 + i * (f + 1.4); r.push([a, 2.6, a + f, Lg.lang - 1.6]); }
     weg.push(prisma(rechtecke(r), 1.0, h + 1)); d.glasfelder = { F, Q: rechtecke(r), dick: h, tief: h - 1.0 };
+  } else if (schnee) { const z = SCHNEE.platte + SCHNEE.aufPlatte; K = union3([prisma(F, 0, z - 0.6), huelle([[0, z - 0.7], [0.6, z]].flatMap(([e, q]) => [[-x + e, v0 + e, q], [x - e, v0 + e, q], [x - e, v1 - (d.wand ? 0 : e), q], [-x + e, v1 - (d.wand ? 0 : e), q]]))]);
   } else if (d.form === 'flach') weg.push(prisma(offset2(F, -(o + W + 0.2)), h - 0.8, h + 1)); // Randaufkantung über den Wänden
   else {
     const art = d.deckung, r = [];
@@ -269,11 +302,14 @@ export function dachplatte(d, { kamin = null, glas = false } = {}) {
   }
   // Nut ringsum, oben spitz zulaufend
   weg.push(prisma(federring(d, 0.25), -1, D.plattenFeder + 0.2)); for (let i = 1; i < 8; i++) weg.push(prisma(federring(d, 0.25 - i * 0.1), -1, D.plattenFeder + 0.2 + i * 0.1));
+  for (const f of fenster) { const y = f.v - f.M.mitte, q = f.M.bo / 2, zo = d.form === 'flach' ? h - 0.8 : h; weg.push(prisma(rechteck(f.u - q, y, f.u + q, y + f.M.ho), -1, h + 3), prisma(rechteck(f.u - f.b / 2 - 0.25, y - KLICK.unten - 0.25, f.u + f.b / 2 + 0.25, y + f.M.ho + KLICK.ueber + 0.25), zo, h + 3)); if (zo - f.lippe > 0.05) weg.push(prisma(rechteck(f.u - q, y - 0.9, f.u + q, y + f.M.ho + 0.9), -1, zo - f.lippe)); }
+  if (d.senkrecht && d.t > 0) weg.push(laengsX(poly2([[[-9, -1], [-d.t, -1], [9 * d.t, 9], [-9, 9]]]), -x - 1, x + 1));
   K = diff3(union3([K, ...dazu]), union3(weg));
   if (kamin) { // steht senkrecht, die Platte liegt beim Drucken schräg dazu
     const z = (kamin.y - kamin.t / 2 + d.b) * d.t, M = schornstein(kamin.x, kamin.y, kamin.b, kamin.t, z + 0.4, kamin.hoch), inv = lege(schiebe3(M, 0, d.b, 0), [1, 0, 0], [0, Lg.c, -Lg.s], [0, Lg.s, Lg.c], [0, 0, 0]);
     K = union3([K, inter3(inv, prisma(rechteck(-999, -999, 999, 999), 1.2, 400))]);
   }
+  if (schnee) return { unten: inter3(K, quader(-999, -999, -1, 999, 999, SCHNEE.platte)), schnee: inter3(K, quader(-999, -999, SCHNEE.platte, 999, 999, 999)) };
   return K;
 }
 /** Ring auf den Wandkronen in der Plattenebene: Feder (spiel = 0) oder Nut. */

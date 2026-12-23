@@ -28,13 +28,15 @@ def ruhig(p): # warten, bis das weiche Scrollen fertig ist
         y = p.evaluate('window.scrollY'); gleich = gleich + 1 if y == alt else 0; alt = y
         if gleich >= 4: return
         p.wait_for_timeout(150)
+def zeig(p, sel): # Element ganz unter die Bühne rollen, die oben stehen bleibt
+    p.evaluate("(s) => { const e = document.querySelector(s).getBoundingClientRect(), b = document.querySelector('.buehne').getBoundingClientRect(); window.scrollBy({ top: e.top - b.bottom - 8, behavior: 'instant' }); }", sel); ruhig(p)
 kam = lambda p: p.evaluate("() => { const B = window.__hg.buehne, c = B.kam.position, t = B.steuer.target; return [c.x, c.y, c.z, c.distanceTo(t)]; }")
 httpd, fehler = serve(), []
 with sync_playwright() as pw:
     br = browser(pw)
     for (w, h) in [(320, 568), (360, 740), (390, 844), (430, 932), (844, 390), (768, 1024)]:
         ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True); p = oeffnen(ctx, fehler); klein, schrift, ab, breit = set(), set(), set(), 0
-        p.evaluate("['anbau', 'balkon'].forEach((v) => document.querySelector(`#anbauNeu [data-v=\"${v}\"]`).click())"); fertig(p)
+        p.evaluate("() => { ['anbau', 'erker', 'balkon'].forEach((v) => document.querySelector(`#anbauNeu [data-v=\"${v}\"]`).click()); ['garage', 'haus'].forEach((v) => document.querySelector(`#nebenNeu [data-v=\"${v}\"]`).click()); document.querySelector('#dachfensterNeu').click(); document.querySelector('#auto [data-v=\"klein\"]').click(); document.querySelector('#grenze [data-v=\"zaun\"]').click(); }"); fertig(p)
         for k in range(1, 8):
             p.evaluate(f"document.querySelector('#st{k}').open = true"); p.wait_for_timeout(220)
             if k == 7: p.evaluate("document.querySelector('.fach').click()"); p.wait_for_timeout(80)
@@ -54,9 +56,12 @@ with sync_playwright() as pw:
     o = p.evaluate("[document.querySelector('#st4 > summary').getBoundingClientRect().top, document.querySelector('.buehne').getBoundingClientRect().bottom]"); check(-2 <= o[0] - o[1] <= 40, f'geöffneter Schritt steht unter der Bühne ({round(o[0] - o[1])} px)')
     mitte = lambda n: p.evaluate("(n) => { const r = document.querySelector(`#fassade .oe[data-nr='${n}']`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", n)
     x, y = mitte(0); ziehen(cdp, [(x, y)], [(x + 34, y)]); fertig(p); z = p.evaluate("[window.__hg.p.seiten.v.auto, window.__hg.wahl]"); check(z[0] is False and z[1] is not None, 'Fenster mit dem Finger verschoben'); x2, _ = mitte(z[1]); check(abs(x2 - x - 34) < 14, f'Fenster liegt unter dem Finger ({x2 - x:.0f} px)'); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/fassade.png')
+    p.tap('#st5 > summary'); ruhig(p); p.tap('#nebenNeu [data-v="garage"]'); fertig(p); zeig(p, '#grundstueck')
+    nb = p.evaluate("(() => { const r = document.querySelector('#grundstueck .nb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); alt = p.evaluate('window.__hg.p.neben[0].y'); ys = p.evaluate('window.scrollY'); ziehen(cdp, [nb], [(nb[0], nb[1] - 40)]); fertig(p); check(p.evaluate('window.__hg.p.neben[0].y') > alt + 1 and abs(p.evaluate('window.scrollY') - ys) < 3, 'Garage mit dem Finger verschoben, die Seite bleibt stehen'); p.screenshot(path=f'{OUT}/grundstueck.png'); p.tap('#neben .weg'); fertig(p)
     p.tap('#st7 > summary'); ruhig(p); p.tap('.fach[data-k="dach"]'); p.wait_for_timeout(150); p.tap('#palette button[data-id="schwarz"]'); fertig(p); check(p.evaluate("window.__hg.p.farben.dach") == 'schwarz', 'Dachfarbe angetippt'); p.screenshot(path=f'{OUT}/farben.png')
-    p.tap('#st1 > summary'); ruhig(p); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.tap('#btnSuche'); p.wait_for_selector('.lageplan', timeout=30000); p.wait_for_timeout(700); p.evaluate("document.querySelector('.lageplan').scrollIntoView({ block: 'center' })"); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/adresse.png')
-    f = p.evaluate("[...document.querySelectorAll('.lageplan .p')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); })"); check(min(f) >= 40, f'Pfeile im Lageplan groß genug zum Tippen {f}'); p.tap('#hausNehmen'); fertig(p); check(p.evaluate("window.__hg.p.haus.l") == 9.8, 'Haus aus der Adresse übernommen')
+    p.tap('#st1 > summary'); ruhig(p); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.tap('#btnSuche'); p.wait_for_selector('.lageplan', timeout=30000); p.wait_for_timeout(700); zeig(p, '.lageplan'); p.screenshot(path=f'{OUT}/adresse.png')
+    f = p.evaluate("[...document.querySelectorAll('.lageplan .p')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); })"); check(min(f) >= 40, f'Pfeile im Lageplan groß genug zum Tippen {f}')
+    g = p.evaluate("(() => { const r = document.querySelector('.lageplan .g[data-g=\"2\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); p.touchscreen.tap(*g); p.wait_for_timeout(200); check(p.locator('.lageplan .dazu').count() == 1 and 'Garage' in p.inner_text('.plantext'), 'Garage im Lageplan dazugetippt'); f = p.evaluate("[...document.querySelectorAll('.lageplan .p')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); })"); check(min(f) >= 40, f'Pfeile bleiben groß genug {f}'); p.screenshot(path=f'{OUT}/adresse_garage.png'); p.tap('#hausNehmen'); fertig(p); check(p.evaluate("window.__hg.p.haus.l") == 9.8 and p.evaluate('window.__hg.plan.neben.length') == 1, 'Haus und Garage aus der Adresse übernommen')
     for v in ('platte', 'fassade', 'haus'): p.tap(f'#ansicht [data-v="{v}"]'); p.wait_for_timeout(350); p.screenshot(path=f'{OUT}/ansicht_{v}.png')
     with p.expect_download(timeout=90000) as d: p.tap('#btnLaden')
     check(d.value.suggested_filename.endswith('.3mf'), 'Projektdatei geladen: ' + d.value.suggested_filename)

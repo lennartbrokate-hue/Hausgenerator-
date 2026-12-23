@@ -2,7 +2,7 @@
 // Ohne Geometriekern, damit Oberfläche, Rechenprozess und Tests dieselben Angaben nutzen.
 // Alle Hausmaße in Metern, alle Druckmaße in Millimetern.
 
-export const VERSION = '1.0';
+export const VERSION = '1.1';
 
 /** Druckwerte (mm) – fest hinterlegt; nach dem ersten Probedruck hier anpassen. */
 export const DRUCK = {
@@ -62,28 +62,37 @@ export const OEFFNUNGEN = {
   tor: { label: 'Garagentor', b: 2.4, h: 2.1, br: 0 },
 };
 export const GAUBEN = { schlepp: 'Schleppgaube', sattel: 'Giebelgaube', flach: 'Flachdachgaube', zwerch: 'Friesengiebel' };
-export const ANBAUTEN = { anbau: 'Anbau', quer: 'Querbau', garage: 'Garage', winter: 'Wintergarten', carport: 'Carport' };
+export const ANBAUTEN = { anbau: 'Anbau', quer: 'Querbau', garage: 'Garage', winter: 'Wintergarten', carport: 'Carport', erker: 'Erker' };
 export const ANBAUDACH = { flach: 'Flachdach', pult: 'Pultdach', sattel: 'Satteldach' };
 export const BAEUME = { keine: 'Keine', wenige: 'Wenige', viele: 'Viele' };
+/** Freistehende Gebäude auf derselben Grundplatte. */
+export const NEBEN = { garage: 'Garage', schuppen: 'Schuppen', carport: 'Carport', haus: 'Haus' };
+export const VORDACH = { kein: 'Keins', giebel: 'Giebel', pult: 'Schräg', flach: 'Flach' };
+export const GRENZE = { keine: 'Offen', hecke: 'Hecke', zaun: 'Zaun', mauer: 'Mauer' };
+export const AUTOS = { kein: 'Keins', klein: 'Kleinwagen', kombi: 'Kombi', bus: 'Transporter' };
 
 // ---------------------------------------------------------------------------
 // Vorlagen
 // ---------------------------------------------------------------------------
-const G0 = { rand: 2.2, weg: true, terrasse: true, hecke: true, baeume: 'wenige', wuerfel: 1 };
+const G0 = { rand: 2.2, weg: true, terrasse: true, grenze: 'hecke', auto: 'kein', baeume: 'wenige', wuerfel: 1 };
 export const DEFAULTS = {
   groesse: 120, // längste Seite des Haupthauses im Modell (mm)
   haus: { l: 11, b: 9, g: 1, gh: 2.8, sh: 0.3, ks: 0.7 }, // Länge (vorn), Breite (Tiefe), Geschosse, Geschosshöhe, Sockel, Kniestock
   dach: { form: 'sattel', neigung: 42, dreh: 0, ueber: 0.4, deckung: 'pfannen' },
   gauben: [], // { art, seite, x (0…1), b (m) }
+  dachfenster: [], // { seite, x (0…1), y (0 Traufe … 1 First), b, h (m) }
   schornstein: { an: true, x: 0.72, y: 0.4 },
   fassade: { unten: 'putz', oben: 'putz', laeden: false, fenster: 'kreuz' },
   seiten: { v: { auto: true, n: 2, tuer: 0.5 }, r: { auto: true, n: 2 }, h: { auto: true, n: 3 }, l: { auto: true, n: 2 } },
   anbauten: [], // { art, seite, x (0…1), b, t, h, dach }
   balkone: [], // { seite, g, x (0…1), b, t }
+  vordach: 'kein', // über den Haustüren
+  neben: [], // freistehende Gebäude, siehe normNeben; x, y = Mitte in m, vom Haupthaus aus (rechts, hinten), w = Drehung in Grad
+  winter: { schnee: false, fenster: false, kette: false },
   garten: { ...G0 },
   licht: { teelicht: true, kabel: false, gardinen: true, wuerfel: 3 },
   text: { vorn: '', nummer: '', unten1: '', unten2: '' },
-  farben: { dach: 'terrakotta', platte: 'grau', garten: 'gruen', balkon: 'haus', carport: 'dach' },
+  farben: { dach: 'terrakotta', platte: 'grau', garten: 'gruen', balkon: 'haus', carport: 'dach', grenze: 'haus', auto: 'dach', schnee: 'weiss' },
   druck: { schicht: '0.16' },
   hersteller: '3D-Druckservice Rostock', charge: '',
   quelle: '', // Datenquelle, wenn die Maße aus der Adresssuche kommen
@@ -153,25 +162,41 @@ const wahl = (v, liste, def) => (typeof v === 'string' && Object.prototype.hasOw
 const text = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
 const farbe = (v, def) => (typeof v === 'string' && (PALETTE.some((f) => f.id === v) || /^#[0-9a-f]{6}$/i.test(v)) ? v : def);
 const rund = (v, n = 2) => Math.round(v * 10 ** n) / 10 ** n;
-export const MAX_GAUBEN = 6, MAX_ANBAUTEN = 4, MAX_BALKONE = 4, MAX_OEFFNUNGEN = 24;
+export const MAX_GAUBEN = 6, MAX_ANBAUTEN = 4, MAX_BALKONE = 4, MAX_OEFFNUNGEN = 24, MAX_NEBEN = 5, MAX_DACHFENSTER = 8;
 
 export function normOeffnung(o0, g) {
   const o = o0 || {}, a = wahl(o.a, OEFFNUNGEN, 'fenster'), s = OEFFNUNGEN[a];
   return { a, g: ganz(o.g, 0, g, 0), x: rund(zahl(o.x, 0.01, 0.99, 0.5), 4), b: rund(zahl(o.b, 0.5, 6, s.b)), h: rund(zahl(o.h, 0.5, 3, s.h)), br: rund(zahl(o.br, 0, 2.2, s.br)) };
 }
 
+/** Dach prüfen: Form, Neigung, Drehung, Überstand, Deckung. */
+function normDach(R, D) {
+  const form = wahl(R.form, DACHFORMEN, D.form), spanne = NEIGUNG[form], std = { sattel: 42, krueppel: 45, walm: 30, zelt: 28, mansard: 68, pult: 12, flach: 0 }[form];
+  const dach = { form, neigung: Math.round(zahl(R.neigung, spanne[0], spanne[1], std)), dreh: ganz(R.dreh, 0, 3, 0), ueber: rund(zahl(R.ueber, 0, 1, D.ueber)), deckung: wahl(R.deckung, DECKUNGEN, D.deckung) };
+  if (form !== 'pult') dach.dreh %= 2; return dach;
+}
+const liste = (v, n, fn) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').slice(0, n).map(fn) : []);
+/** Anbau prüfen; g = Vollgeschosse des Hauses (ein Erker kann in jedem sitzen). */
+function normAnbau(a, g) {
+  const e = a.art === 'erker'; return { art: wahl(a.art, ANBAUTEN, 'anbau'), seite: wahl(a.seite, SEITEN, 'r'), x: rund(zahl(a.x, 0, 1, 0.5), 3), b: rund(zahl(a.b, 2, 14, 4)), t: rund(zahl(a.t, e ? 0.7 : 1.8, e ? 2.2 : 10, e ? 1.1 : 3)), h: rund(zahl(a.h, 2.2, 8, 2.7)), dach: wahl(a.dach, ANBAUDACH, 'flach'), ...(e ? { g: ganz(a.g, 0, g - 1, 0) } : {}) };
+}
+const seitenliste = (v) => (typeof v === 'string' ? [...new Set(v)].filter((s) => SEITENFOLGE.includes(s)).join('') : '');
+/** Freistehendes Gebäude. Kleine (Garage, Schuppen, Carport) mit Wandhöhe h, Häuser mit Geschossen wie das Haupthaus. an: Seite, an der es Wand an Wand mit dem Haupthaus steht. */
+export const NEBENMASSE = { garage: { l: 3.2, b: 6, h: 2.6 }, schuppen: { l: 3, b: 2.4, h: 2.2 }, carport: { l: 3.2, b: 5.5, h: 2.4 }, haus: { l: 9, b: 9, h: 2.8 } };
+export function normNeben(n0) {
+  const n = n0 || {}, art = wahl(n.art, NEBEN, 'garage'), M = NEBENMASSE[art], kl = art !== 'haus', A = n.n || {};
+  const o = { art, l: rund(zahl(n.l, 1.8, 24, M.l)), b: rund(zahl(n.b, 1.8, 24, M.b)), x: rund(zahl(n.x, -60, 60, 9)), y: rund(zahl(n.y, -60, 60, 0)), w: rund(zahl(n.w, -180, 180, 0), 1), an: kl ? '' : wahl(n.an, SEITEN, ''), brand: seitenliste(n.brand), dach: normDach(n.dach || {}, { form: kl ? 'flach' : 'sattel', ueber: kl ? 0.1 : 0.4, deckung: 'pfannen' }) };
+  if (kl) return { ...o, h: rund(zahl(n.h, 1.9, 6, M.h)) };
+  return { ...o, g: ganz(n.g, 1, 4, 1), gh: rund(zahl(n.gh, 2.3, 4, 2.8)), sh: rund(zahl(n.sh, 0, 1.5, 0.3)), ks: rund(zahl(n.ks, 0, 2, 0.5)), n: Object.fromEntries(SEITENFOLGE.map((s) => [s, ganz(A[s], 0, 8, s === 'v' || s === 'h' ? 3 : 2)])), tuer: n.tuer === '' ? '' : wahl(n.tuer, SEITEN, 'v'), anbauten: liste(n.anbauten, MAX_ANBAUTEN, (a) => normAnbau(a, 1)) };
+}
+
 /** Angaben prüfen, ergänzen und auf druckbare Bereiche begrenzen. */
 export function normalize(p0) {
   const q = p0 && typeof p0 === 'object' ? p0 : {}, D = DEFAULTS, H = q.haus || {}, R = q.dach || {}, F = q.fassade || {}, S = q.seiten || {}, C = q.schornstein || {}, A = q.garten || {}, Li = q.licht || {}, T = q.text || {}, K = q.farben || {};
-  const haus = { l: rund(zahl(H.l, 4, 24, D.haus.l)), b: rund(zahl(H.b, 4, 24, D.haus.b)), g: ganz(H.g, 1, 4, D.haus.g), gh: rund(zahl(H.gh, 2.3, 4, D.haus.gh)), sh: rund(zahl(H.sh, 0, 1.5, D.haus.sh)), ks: rund(zahl(H.ks, 0, 2, D.haus.ks)) };
+  const haus = { l: rund(zahl(H.l, 4, 24, D.haus.l)), b: rund(zahl(H.b, 4, 24, D.haus.b)), g: ganz(H.g, 1, 4, D.haus.g), gh: rund(zahl(H.gh, 2.3, 4, D.haus.gh)), sh: rund(zahl(H.sh, 0, 1.5, D.haus.sh)), ks: rund(zahl(H.ks, 0, 2, D.haus.ks)), brand: seitenliste(H.brand) }; // brand: Seiten, an denen ein Nachbarhaus Wand an Wand steht
   // Seitenverhältnis begrenzen, damit das Teelicht noch hineinpasst
   if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3);
-  const form = wahl(R.form, DACHFORMEN, D.dach.form);
-  const spanne = NEIGUNG[form];
-  const std = { sattel: 42, krueppel: 45, walm: 30, zelt: 28, mansard: 68, pult: 12, flach: 0 }[form];
-  const dach = { form, neigung: Math.round(zahl(R.neigung, spanne[0], spanne[1], std)), dreh: ganz(R.dreh, 0, 3, 0), ueber: rund(zahl(R.ueber, 0, 1, D.dach.ueber)), deckung: wahl(R.deckung, DECKUNGEN, D.dach.deckung) };
-  if (form !== 'pult') dach.dreh %= 2;
-  const liste = (v, n, fn) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').slice(0, n).map(fn) : []);
+  const dach = normDach(R, D.dach), W = q.winter || {};
   const seiten = {};
   for (const s of SEITENFOLGE) {
     const e = S[s] || {}, d = D.seiten[s];
@@ -181,15 +206,17 @@ export function normalize(p0) {
   return {
     groesse: Math.round(zahl(q.groesse, 80, 180, D.groesse)), haus, dach,
     gauben: liste(q.gauben, MAX_GAUBEN, (g) => ({ art: wahl(g.art, GAUBEN, 'schlepp'), seite: wahl(g.seite, SEITEN, 'v'), x: rund(zahl(g.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(g.b, 1, 6, 1.7)) })),
+    dachfenster: liste(q.dachfenster, MAX_DACHFENSTER, (f) => ({ seite: wahl(f.seite, SEITEN, 'v'), x: rund(zahl(f.x, 0.03, 0.97, 0.5), 3), y: rund(zahl(f.y, 0, 1, 0.45), 3), b: rund(zahl(f.b, 0.5, 2.4, 1)), h: rund(zahl(f.h, 0.7, 2.4, 1.4)) })),
     schornstein: { an: C.an == null ? D.schornstein.an : !!C.an, x: rund(zahl(C.x, 0.05, 0.95, D.schornstein.x), 3), y: rund(zahl(C.y, 0.1, 0.9, D.schornstein.y), 3) },
     fassade: { unten: wahl(F.unten, FASSADEN, 'putz'), oben: wahl(F.oben, FASSADEN, 'putz'), laeden: !!F.laeden, fenster: wahl(F.fenster, FENSTERARTEN, 'kreuz') },
     seiten,
-    anbauten: liste(q.anbauten, MAX_ANBAUTEN, (a) => ({ art: wahl(a.art, ANBAUTEN, 'anbau'), seite: wahl(a.seite, SEITEN, 'r'), x: rund(zahl(a.x, 0, 1, 0.5), 3), b: rund(zahl(a.b, 2, 14, 4)), t: rund(zahl(a.t, 1.8, 10, 3)), h: rund(zahl(a.h, 2.2, 8, 2.7)), dach: wahl(a.dach, ANBAUDACH, 'flach') })),
+    anbauten: liste(q.anbauten, MAX_ANBAUTEN, (a) => normAnbau(a, haus.g)),
     balkone: liste(q.balkone, MAX_BALKONE, (b) => ({ seite: wahl(b.seite, SEITEN, 'v'), g: ganz(b.g, 1, haus.g, 1), x: rund(zahl(b.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(b.b, 1.4, 8, 3)), t: rund(zahl(b.t, 0.8, 2.4, 1.4)) })),
-    garten: { rand: rund(zahl(A.rand, 0.8, 4, D.garten.rand)), weg: A.weg !== false, terrasse: A.terrasse !== false, hecke: A.hecke !== false, baeume: wahl(A.baeume, BAEUME, D.garten.baeume), wuerfel: ganz(A.wuerfel, 1, 9999, 1) },
+    vordach: wahl(q.vordach, VORDACH, 'kein'), neben: liste(q.neben, MAX_NEBEN, normNeben), winter: { schnee: !!W.schnee, fenster: !!W.fenster, kette: !!W.kette },
+    garten: { rand: rund(zahl(A.rand, 0.8, 4, D.garten.rand)), weg: A.weg !== false, terrasse: A.terrasse !== false, grenze: wahl(A.grenze, GRENZE, A.hecke === false ? 'keine' : D.garten.grenze), auto: wahl(A.auto, AUTOS, 'kein'), baeume: wahl(A.baeume, BAEUME, D.garten.baeume), wuerfel: ganz(A.wuerfel, 1, 9999, 1) },
     licht: { teelicht: Li.teelicht !== false, kabel: !!Li.kabel, gardinen: Li.gardinen !== false, wuerfel: ganz(Li.wuerfel, 1, 9999, 3) },
     text: { vorn: text(T.vorn, 32), nummer: text(T.nummer, 4), unten1: text(T.unten1, 34), unten2: text(T.unten2, 34) },
-    farben: { dach: farbe(K.dach, D.farben.dach), platte: farbe(K.platte, D.farben.platte), garten: farbe(K.garten, D.farben.garten), balkon: ['haus', 'dach'].includes(K.balkon) ? K.balkon : farbe(K.balkon, 'haus'), carport: ['haus', 'dach'].includes(K.carport) ? K.carport : farbe(K.carport, 'dach') },
+    farben: { dach: farbe(K.dach, D.farben.dach), platte: farbe(K.platte, D.farben.platte), garten: farbe(K.garten, D.farben.garten), balkon: ['haus', 'dach'].includes(K.balkon) ? K.balkon : farbe(K.balkon, 'haus'), carport: ['haus', 'dach'].includes(K.carport) ? K.carport : farbe(K.carport, 'dach'), grenze: ['haus', 'dach'].includes(K.grenze) ? K.grenze : farbe(K.grenze, 'haus'), auto: ['haus', 'dach'].includes(K.auto) ? K.auto : farbe(K.auto, 'dach'), schnee: farbe(K.schnee, 'weiss') },
     druck: { schicht: wahl(String((q.druck || {}).schicht ?? ''), SCHICHTEN, D.druck.schicht) },
     hersteller: text(q.hersteller ?? D.hersteller, 40), charge: text(q.charge, 24), quelle: text(q.quelle, 160),
   };

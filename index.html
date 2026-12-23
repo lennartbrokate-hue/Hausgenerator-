@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2989">
+<title>Hausgenerator</title>
+<meta name="description" content="Das eigene Haus als Lichthaus: im Baukasten oder über die Adresse gestalten und als Druckdatei für den 3D-Drucker laden.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a2989'/%3E%3Cpath d='M16 5 5 14.5h3V26h16V14.5h3z' fill='%23fff'/%3E%3Cpath d='M12 16.5h3.4v3.4H12zM16.6 16.5H20v3.4h-3.4zM12 21.1h3.4v3.4H12zM16.6 21.1H20v3.4h-3.4z' fill='%23ffb44a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fira-sans@5.3.1/latin-400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fira-sans@5.3.1/latin-500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fira-sans@5.3.1/latin-600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/archivo-black@5.3.1/latin-400.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="./" aria-label="Hausgenerator">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0a2989"/><path d="M16 5 5 14.5h3V26h16V14.5h3z" fill="#fff"/><path d="M12 16.5h3.4v3.4H12zM16.6 16.5H20v3.4h-3.4zM12 21.1h3.4v3.4H12zM16.6 21.1H20v3.4h-3.4z" fill="#ffb44a"/></svg>
+    <b>Hausgenerator</b><span class="etikett" id="ver"></span>
+  </a>
+  <nav>
+    <button id="btnLink" title="Link mit allen Einstellungen kopieren">Link</button>
+    <button id="btnSave" title="Einstellungen als Datei speichern">Speichern</button>
+    <label title="Gespeicherte Einstellungen laden" tabindex="0">Laden<input id="fileLoad" type="file" accept=".json,application/json" hidden></label>
+    <a id="hilfe" href="https://github.com/" target="_blank" rel="noopener">Hilfe</a>
+  </nav>
+</header>
+
+<main class="werkstatt">
+  <section class="buehne" aria-label="Ansicht">
+    <div id="three"></div>
+    <div id="fassade" hidden></div>
+    <div class="umschalter" id="ansicht" role="group" aria-label="Ansicht wählen">
+      <button data-v="haus" aria-pressed="true">Haus</button><button data-v="fassade" aria-pressed="false">Fassade</button><button data-v="platte" aria-pressed="false">Platten</button>
+    </div>
+    <div class="buehne-werkzeug">
+      <button id="btnZurueck" title="Letzte Änderung zurücknehmen" aria-label="Letzte Änderung zurücknehmen" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button id="btnOffen" title="Dach abnehmen" aria-label="Dach abnehmen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9.5 12 3l9 6.5M6 14v7h12v-7M12 13.5V9.8M9.8 11.6 12 9.4l2.2 2.2"/></svg></button>
+      <button id="btnMitte" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="spulenliste" id="legende"></div>
+    <div class="rechnet" id="busy" hidden><i></i><span id="busyText">Rechne …</span></div>
+  </section>
+
+  <aside class="leiste">
+    <div class="leiste-inhalt" id="inhalt">
+      <details class="step" id="st1" open><summary><span class="no">1</span><b>Haus</b><small data-sum="1"></small></summary>
+        <p class="sublabel">Dein Haus über die Adresse</p>
+        <form class="suche" id="adressform"><input class="input" id="adresse" type="text" autocomplete="street-address" placeholder="Straße Hausnummer, Ort" aria-label="Adresse"><button class="btn" id="btnSuche">Suchen</button></form>
+        <div id="treffer"></div>
+        <p class="hint" id="adresshinweis">Maße und Dachform kommen aus den amtlichen 3D-Gebäuden (nur Deutschland). Die Adresse geht dabei an OpenStreetMap.</p>
+        <p class="sublabel">Oder mit einem Haustyp anfangen</p>
+        <div class="streifen" id="vorlagen"></div>
+      </details>
+
+      <details class="step" id="st2"><summary><span class="no">2</span><b>Maße</b><small data-sum="2"></small></summary>
+        <div data-regler="haus.l" data-t="Länge" data-h="von links nach rechts" data-min="4" data-max="24" data-step="0.1" data-e="m"></div>
+        <div data-regler="haus.b" data-t="Tiefe" data-h="von vorn nach hinten" data-min="4" data-max="24" data-step="0.1" data-e="m"></div>
+        <div data-zahl="haus.g" data-t="Vollgeschosse" data-h="ohne Dachgeschoss" data-min="1" data-max="4"></div>
+        <div data-regler="haus.gh" data-t="Geschosshöhe" data-h="von Fußboden zu Fußboden" data-min="2.3" data-max="4" data-step="0.05" data-e="m"></div>
+        <div data-regler="haus.ks" data-t="Kniestock" data-h="Wand über der obersten Decke" data-min="0" data-max="2" data-step="0.05" data-e="m"></div>
+        <div data-regler="haus.sh" data-t="Sockel" data-h="Fußboden über dem Rasen" data-min="0" data-max="1.5" data-step="0.05" data-e="m"></div>
+        <p class="hint" id="hoeheHinweis"></p>
+      </details>
+
+      <details class="step" id="st3"><summary><span class="no">3</span><b>Dach</b><small data-sum="3"></small></summary>
+        <div class="opts" id="dachform"></div>
+        <div data-regler="dach.neigung" data-t="Dachneigung" data-min="3" data-max="75" data-step="1" data-e="°" id="rNeigung"></div>
+        <div id="dachrichtung"></div>
+        <div data-regler="dach.ueber" data-t="Dachüberstand" data-min="0" data-max="1" data-step="0.05" data-e="m"></div>
+        <p class="sublabel">Dachdeckung</p><div class="seg umbruch" data-wahl="dach.deckung" id="deckung"></div>
+        <p class="sublabel">Gauben</p><div id="gauben"></div><div class="knopfreihe" id="gaubeNeu"></div>
+        <label class="haken"><input type="checkbox" data-haken="schornstein.an"> Schornstein</label>
+        <div id="kaminOrt"><div data-regler="schornstein.x" data-t="Schornstein links – rechts" data-min="0.05" data-max="0.95" data-step="0.01"></div><div data-regler="schornstein.y" data-t="Schornstein vorn – hinten" data-min="0.1" data-max="0.9" data-step="0.01"></div></div>
+      </details>
+
+      <details class="step" id="st4"><summary><span class="no">4</span><b>Fassade</b><small data-sum="4"></small></summary>
+        <p class="sublabel" id="matUntenT">Erdgeschoss</p><div class="seg" data-wahl="fassade.unten" id="matUnten"></div>
+        <p class="sublabel" id="matObenT">Darüber und im Giebel</p><div class="seg" data-wahl="fassade.oben" id="matOben"></div>
+        <p class="sublabel">Fensterform</p><div class="seg umbruch" data-wahl="fassade.fenster" id="fensterart"></div>
+        <label class="haken"><input type="checkbox" data-haken="fassade.laeden"> Fensterläden <small>wo Platz ist</small></label>
+        <p class="sublabel">Fenster und Türen auf der Seite</p><div class="seg" id="seite"></div>
+        <div id="seitenfeld"></div>
+      </details>
+
+      <details class="step" id="st5"><summary><span class="no">5</span><b>Anbauten und Balkone</b><small data-sum="5"></small></summary>
+        <div id="anbauten"></div>
+        <div id="balkone"></div>
+        <div class="knopfreihe" id="anbauNeu"></div>
+      </details>
+
+      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten und Schrift</b><small data-sum="6"></small></summary>
+        <div data-regler="garten.rand" data-t="Garten ums Haus" data-min="0.8" data-max="4" data-step="0.1" data-e="m"></div>
+        <label class="haken"><input type="checkbox" data-haken="garten.weg"> Weg zur Haustür und Einfahrt</label>
+        <label class="haken"><input type="checkbox" data-haken="garten.terrasse"> Terrasse hinter dem Haus</label>
+        <label class="haken"><input type="checkbox" data-haken="garten.hecke"> Hecke</label>
+        <p class="sublabel">Bäume</p><div class="seg" data-wahl="garten.baeume" id="baeume"></div>
+        <button class="btn quiet small" id="btnBaeume">Bäume neu verteilen</button>
+        <label class="field"><span>Schrift vorn am Sockel <small>Name, Ort oder Datum</small></span><input class="input" data-text="text.vorn" type="text" maxlength="32" autocomplete="off"></label>
+        <label class="field"><span>Hausnummer <small>leuchtet neben der Tür</small></span><input class="input" data-text="text.nummer" type="text" maxlength="4" autocomplete="off"></label>
+        <label class="field"><span>Widmung auf der Unterseite <small>Zeile 1</small></span><input class="input" data-text="text.unten1" type="text" maxlength="34" autocomplete="off"></label>
+        <label class="field"><span>Widmung auf der Unterseite <small>Zeile 2</small></span><input class="input" data-text="text.unten2" type="text" maxlength="34" autocomplete="off"></label>
+      </details>
+
+      <details class="step" id="st7"><summary><span class="no">7</span><b>Farben und Druck</b><small data-sum="7"></small></summary>
+        <p class="sublabel">Farben <small>antippen zum Ändern</small></p>
+        <div class="faecher" id="faecher"></div>
+        <div class="palette" id="palette" hidden></div>
+        <p class="hint">Wände und Fenster sind immer Jadeweiß, damit das Licht durchscheint.</p>
+        <div data-regler="groesse" data-t="Größe" data-h="längste Hausseite" data-min="80" data-max="180" data-step="5" data-e="mm"></div>
+        <p class="hint" id="massstab"></p>
+        <label class="haken"><input type="checkbox" data-haken="licht.teelicht"> Mulde für ein LED-Teelicht</label>
+        <label class="haken"><input type="checkbox" data-haken="licht.kabel"> Kabelausgang <small>für Lichterkette oder USB-LED</small></label>
+        <label class="haken"><input type="checkbox" data-haken="licht.gardinen"> Vorhänge und Figuren im Fenster <small>nur bei Licht zu sehen</small></label>
+        <button class="btn quiet small" id="btnFenster">Fenster neu dekorieren</button>
+        <p class="sublabel">Schichthöhe der Hauswände</p><div class="seg" data-wahl="druck.schicht" id="schicht"></div>
+        <label class="field"><span>Hersteller <small>steht auf der Unterseite</small></span><input class="input" data-text="hersteller" type="text" maxlength="40" autocomplete="off"></label>
+        <label class="field"><span>Charge <small>leer: Datum-P1S</small></span><input class="input" data-text="charge" id="charge" type="text" maxlength="24" autocomplete="off"></label>
+      </details>
+
+      <section id="ergebnis" class="ergebnis" hidden>
+        <h2>Ergebnis</h2>
+        <ul id="warns" class="warns"></ul>
+        <dl class="zusammenfassung" id="stats"></dl>
+        <div class="knoepfe">
+          <button class="btn" id="dl3mf">Bambu-Projekt (.3mf)</button>
+          <button class="btn quiet" id="dlStl">STL-Teile (.zip)</button>
+          <button class="btn quiet" id="dlRep">Prüfbericht (.txt)</button>
+          <button class="btn quiet" id="dlBild">Bild bei Licht (.png)</button>
+        </div>
+        <h2>Zusammenbau</h2>
+        <ul id="bau" class="bau"></ul>
+      </section>
+    </div>
+    <div class="leiste-fuss">
+      <div class="was"><b id="fussTitel"></b><span id="fussText"></span></div>
+      <button class="btn big licht" id="btnLicht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.300 1.100 2.200h5c.1-.9.5-1.700 1.100-2.200A6 6 0 0 0 12 3z"/></svg><span>Licht an</span></button>
+      <button class="btn primary big" id="btnLaden" disabled>Projekt laden</button>
+    </div>
+  </aside>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+# Hausgenerator
+
+Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S baut: Haustyp oder Adresse wählen, Maße, Dach, Fenster und Garten anpassen, Bambu-Studio-Projekt herunterladen, drucken, LED-Teelicht hineinstellen. Die Wände sind weiß und dünn wie bei einer Lithophanie. Bei Licht glimmen sie, und die Fenster leuchten hell heraus.
+
+<p><img src="bilder/haustypen.jpg" width="100%" alt="Die zehn Haustypen bei Licht: Einfamilienhaus, Friesenhaus, Fachwerkhaus, Stadtvilla, Stadthaus, Holzhaus, Bungalow, Flachdachhaus, Doppelhaushälfte und Pultdachhaus"></p>
+
+**Online:** https://lennartbrokate-hue.github.io/hausgenerator-/ (immer der Stand von `main`, sobald GitHub Pages eingeschaltet ist). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
+
+Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23). Geometriekern, Schrift, Prüfungen, STL und Bambu-Projektdatei stammen aus dem [Figurengenerator](https://github.com/lennartbrokate-hue/congenial-disco), der Abruf der 3D-Gebäude aus dem [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop).
+
+## Bedienung
+
+<p><img src="bilder/oberflaeche.jpg" width="100%" alt="Die Seite mit einem Friesenhaus: links die 3D-Ansicht, rechts die Schritte Haus, Maße und Dach"></p>
+
+1. **Haus** – Adresse suchen oder mit einem von zehn Haustypen anfangen.
+2. **Maße** – Länge und Tiefe 4 bis 24 m, 1 bis 4 Vollgeschosse, Geschosshöhe, Kniestock, Sockel.
+3. **Dach** – Satteldach, Krüppelwalm, Walmdach, Zeltdach, Mansarddach, Pultdach oder Flachdach mit Neigung, Überstand und Deckung (Dachpfannen, Schiefer, Reet, Blech, glatt), dazu Gauben, Friesengiebel und Schornstein.
+4. **Fassade** – Putz, Klinker, Fachwerk oder Holz, unten und oben getrennt, vier Fensterformen, Fensterläden. Fenster und Türen verteilt das Programm selbst. Wer es genau haben will, tippt in der Fassade auf ein Fenster und zieht es an seinen Platz.
+5. **Anbauten und Balkone** – Anbau, Querbau mit eigenem Giebel, Garage, Wintergarten, Carport, Balkon.
+6. **Garten und Schrift** – Garten, Weg, Einfahrt, Terrasse, Hecke, Bäume, Schrift vorn am Sockel, leuchtende Hausnummer neben der Tür, Widmung auf der Unterseite.
+7. **Farben und Druck** – Farben für Dach, Platte und Garten, Größe 80 bis 180 mm (längste Hausseite, Standard 120 mm), Vorhänge und kleine Figuren hinter den Scheiben, die man nur bei Licht sieht. Auf Wunsch ein Kabelausgang unten in der Rückwand, falls statt des Teelichts eine Lichterkette oder USB-LED hineinsoll.
+
+**Licht an** zeigt das Haus bei Nacht, das Haus-Symbol nimmt das Dach ab. Downloads: **Bambu-Studio-Projekt (.3mf)**, **STL-Teile**, **Prüfbericht** und ein **Bild bei Licht**. „Link“ kopiert eine Adresse, in der alle Einstellungen stecken. „Speichern“ und „Laden“ machen dasselbe als Datei.
+
+<p><img src="bilder/tag_und_licht.jpg" width="100%" alt="Dasselbe Haus bei Tag, bei Licht und mit abgenommenem Dach"></p>
+
+### Dein Haus über die Adresse
+
+<p><img src="bilder/adresse.jpg" width="100%" alt="Lageplan mit gewähltem Haus und daraus gebautem Modell, Adresse erfunden"></p>
+
+Das Programm sucht die Adresse, lädt die amtlichen 3D-Gebäude der Umgebung (LoD2, nur Deutschland) und zeigt einen Lageplan. Daraus kommen Länge, Tiefe, Höhe, Dachform, Dachneigung und Anbauten. Das richtige Haus antippen, Vorderseite wählen, übernehmen, danach im Baukasten anpassen. Steht ein Nachbarhaus Wand an Wand, bekommt diese Seite keine Fenster.
+
+**Nicht in den Daten:** Fenster, Türen, Gauben, Schornstein, Dachüberstand, Fassade und Farben. Die ergänzt das Programm nach Erfahrungswerten. Neubauten fehlen oft noch. Maße deshalb immer mit dem echten Haus vergleichen.
+
+Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als Lage an basemap.de. Gespeichert wird nur im eigenen Browser.
+
+## So wird gedruckt
+
+<p><img src="bilder/druckbahnen.png" width="75%" alt="Druckbahnen einer Schicht: oben ein Fenster mit Scheibe aus zwei Bahnen, unten eine massive Hausecke"></p>
+
+*Eine Schicht aus dem Testschnitt mit PrusaSlicer, kein Foto. Oben ein Fenster: Die Scheibe besteht aus zwei Bahnen. Unten eine Hausecke.*
+
+- **Haus in Jadeweiß, ohne Füllmuster:** Wand 2,4 mm, Rahmen und Sprossen dünner, Scheiben 0,8 mm. Je dünner, desto heller leuchtet es. Das Haus steht aufrecht auf dem Druckbett. Alle Kanten im Relief sind unten auf 45° abgeschrägt.
+- **Dach als eigenes Teil zum Abnehmen:** Es wird auf der Traufe stehend gedruckt und ist innen hohl, damit Licht in Giebel und Gauben kommt.
+- **Grundplatte mit Garten:** unten Platte und Wege, oben Rasen, Hecke, Bäume und Schrift. Ein Farbwechsel, kein Reinigungsturm.
+- **Keine Stützen:** Schrägen im Inneren haben mindestens 40°. Frei überbrückt werden höchstens 9 mm, etwa die Decke hinter einer Gaube. Ausnahme ist der Krüppelwalm: Über der Giebelwand liegt eine verdeckte Brücke von bis zu 36 mm, dort ist deshalb mehr Luft.
+- **Dachüberstand am Giebel erst ab 40° Neigung.** Flacher hinge er beim Druck in der Luft. Dann stehen die Giebelwände bündig.
+- **Projektdatei:** P1S mit 0,4-mm-Düse, Textured PEI, Prozess 0,20 mm Standard. Haus mit 0,16 mm Schichten (wählbar 0,12 oder 0,20), nur Wände, Arachne, Naht hinten, 5 mm Rand.
+
+| Haustyp | Größe | Haus | Dach | Grundplatte | Zusammen |
+|---|---|---|---|---|---|
+| Einfamilienhaus | 120 mm | 3 h 26 min | 3 h 38 min | 2 h 49 min | 9 h 53 min, 230 g |
+| Friesenhaus | 120 mm | 5 h 49 min | 3 h 04 min | 2 h 11 min | 11 h 04 min, 172 g |
+| Fachwerkhaus | 120 mm | 6 h 22 min | 3 h 31 min | 2 h 26 min | 12 h 19 min, 210 g |
+| Flachdachhaus | 120 mm | 3 h 47 min | 45 min | 3 h 07 min | 7 h 39 min, 224 g |
+| Stadthaus, drei Geschosse | 120 mm | 12 h 20 min | 4 h 53 min | 3 h 05 min | 20 h 17 min, 380 g |
+
+Richtwerte aus 30 Testschnitten mit PrusaSlicer (Abweichung dort höchstens 12 %), noch nicht an echten Drucken geprüft. Klinker dauert am längsten, weil die Düse an jeder Fuge abbiegt.
+
+## Zusammenbau
+
+1. Den Druckrand unten am Haus abziehen, sonst sitzt es nicht in der Grundplatte.
+2. Gaubenfenster von vorn in die Taschen im Dach drücken, je ein kleiner Tropfen Sekundenkleber. Balkon und Carport stecken.
+3. Haus über den Kragen auf die Grundplatte stülpen.
+4. **LED-Teelicht** (bis Ø 40 mm) in die Mulde stellen und das Dach aufsetzen. Es greift mit einer Nut in die Feder auf der Hauswand.
+
+**Nur LED, keine echte Kerze:** PLA wird ab etwa 55 °C weich und kann brennen. Wie hoch das Teelicht sein darf, steht im Ergebnis.
+
+Startwerte, noch nicht im Druck erprobt: 0,3 mm Luft am Kragen, 0,2 mm am Dach, 2,4 mm Wand, 0,8 mm Scheibe. Alles steht in `js/params.js` unter `DRUCK`. Die ersten Lithophanien waren mit LED-Teelicht zu dunkel (Wissensspeicher 10), deshalb beim Probedruck besonders auf die Helligkeit achten. Reicht das Teelicht nicht, passt mit dem Kabelausgang auch ein helleres LED-Licht hinein.
+
+## Recht (Orientierung, keine Rechtsberatung)
+
+- **Keine bekannten Bauwerke nachbauen und verkaufen**, solange der Architekt noch keine 70 Jahre tot ist (Wissensspeicher 04). Das eigene, gewöhnliche Wohnhaus ist in der Regel unproblematisch. Bei auffälliger Architektenplanung vorher prüfen.
+- **Quellen bei Häusern aus der Adresssuche nennen:** „© GeoBasis-DE / BKG (Jahr) (Daten verändert), CC BY 4.0“. Der Prüfbericht enthält die Zeile fertig.
+- **Dekoration für Erwachsene**, kein Spielzeug und kein Puppenhaus. Verkauf ohne Teelicht und Batterien (Wissensspeicher 03).
+- Mit Name, Hausnummer oder nach der eigenen Adresse gebaut ist es ein personalisiertes Stück (Widerrufsrecht, Wissensspeicher 03).
+- **Fotos und Maße echter Kundenhäuser gehören nicht in dieses öffentliche Repository.**
+- Bibliotheken, Schriften und Daten: siehe [LIZENZEN.txt](LIZENZEN.txt).
+
+## Dateien
+
+- `index.html`, `style.css` – Seite
+- `js/app.js` – Oberfläche, `js/fassadenbild.js` – Fassade zum Antippen und Ziehen, `js/preview.js` – 3D-Ansicht bei Tag und bei Licht
+- `js/worker.js` – Rechenprozess im Hintergrund, `js/modell.js` – Teile und Druckplatten, `js/export.js` – Richtwerte, Prüfbericht, 3MF, STL
+- `js/params.js` – Druckwerte, Farben, Haustypen, Grenzen
+- `js/haus/plan.js` – aus Metern wird der Bauplan in Millimetern (Wände, Dach, Fenster, Gauben, Anbauten), reine Zahlen
+- `js/haus/fassade.js`, `dach.js`, `garten.js`, `platte.js`, `bau.js` – die Körper dazu, `leuchten.js` – wie hell welche Stelle leuchtet
+- `js/adresse/` – Adresssuche, 3D-Gebäude laden, Maße und Dachform daraus ableiten
+- `js/lib/` – aus Figurengenerator und Generator 3D-Shop übernommen, `js/vendor.js` – Bibliotheken über jsDelivr (feste Versionen)
+- `test/` – Tests und Bilder für diese Seite
+- `Liste_naechste_Version.md` – Wünsche und offene Punkte
+
+Achsen: vorn ist −y, rechts +x, z = 0 die Rasenkante. Jede Wand hat ein eigenes Achsenkreuz: u von links nach rechts, von außen gesehen, v nach oben. Das Dach rechnet mit dem First längs x und wird danach gedreht.
+
+Kein Bauschritt nötig. Lokal zum Ausprobieren einen kleinen Webserver im Ordner starten (z. B. `python -m http.server 8765`) und `http://localhost:8765` öffnen. Per Doppelklick startet der Rechenprozess nicht.
+
+## Tests
+
+```
+# Bibliotheken lokal (einmalig):
+npm install manifold-3d@3.5.5 fflate@0.8.2 opentype.js@1.3.4 @fontsource/fira-sans@5.3.1 @fontsource/archivo-black@5.3.1 three@0.170.0
+node --import ./test/register.mjs test/zufall_test.mjs 300      # Zufallshäuser bauen und prüfen
+node --import ./test/register.mjs test/adresse_test.mjs         # Maße und Dachform aus echten 3D-Gebäuden
+node --import ./test/register.mjs test/passprobe_test.mjs 100   # alle Teile zusammensetzen: durchdringt sich etwas?
+node --import ./test/register.mjs test/ueberhang.mjs efh villa  # freie Unterseiten je Haustyp
+python3 test/browser_test.py                                    # alle Knöpfe, Dateien, Adresssuche (Playwright, Chrome)
+python3 test/phone_test.py                                      # sechs Bildschirmgrößen, echte Touch-Ereignisse
+node --import ./test/register.mjs test/export.mjs Ordner efh    # Projektdatei, STL und Prüfbericht ohne Browser
+python3 test/eichung.py                                            # Testschnitte mit PrusaSlicer für die Richtwerte
+python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für diese Seite und Schritt 1
+```
+
+**Stand 23.12.2026, Version 1.0:** 700 von 700 Zufallshäusern ohne Fehler, Adresstest an 80 echten Wohnhäusern (First bei 75 höchstens 0,6 m daneben), Browser-Test mit 63 und Handy-Test mit 50 Prüfungen in Ordnung, Projektdateien aller zehn Vorlagen mit dem Prüfer des Stadtkarten-Generators geprüft, 30 Testschnitte mit PrusaSlicer. Die Passprobe findet noch Stellen, an denen Balkon, Carport oder Anbaudach ein anderes Teil berühren; das wird gerade behoben.
+
+**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht, echte Handys und die Adresssuche mit den echten Diensten (im Test antworten Nachbildungen).

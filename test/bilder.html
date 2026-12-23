@@ -1,0 +1,14 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Bilder</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;height:100%;background:#e9e6df}#b{width:100vw;height:100vh}canvas{display:block;width:100%!important;height:100%!important}</style></head>
+<body><div id="b"></div><script type="module">
+import { Buehne } from '../js/preview.js';
+import { ausVorlage, normalize, VORLAGEN } from '../js/params.js';
+const w = new Worker('../js/worker.js', { type: 'module' }), B = new Buehne(document.getElementById('b')); let nr = 0; const warte = new Map(); B.halt = true;
+w.onmessage = (e) => { const m = e.data; warte.get(m.id)?.(m); };
+window.baue = (id, mehr = {}) => new Promise((ok, no) => { const n = ++nr; warte.set(n, (m) => (m.type === 'error' ? no(new Error(m.stack)) : ok(m))); w.postMessage({ type: 'build', id: n, params: typeof id === 'string' ? ausVorlage(id, mehr) : normalize(id) }); });
+window.B = B; window.VORLAGEN = VORLAGEN;
+window.stelle = async (id, mehr) => { window.erg = await baue(id, mehr); B.zeige(window.erg, 'haus'); return { ms: erg.ms, hinweise: erg.hinweise, probleme: erg.probleme, platten: erg.platten.map((p) => [p.name, p.slots, p.items.length]), lichtHoehe: erg.lichtHoehe }; };
+window.schau = (licht, dir, offen, zoom = 1, ziel = null) => { B.halt = true; B.oeffne(!!offen, false); B.schalte(licht, false); if (dir) { B.kam.position.copy(B.steuer.target).add({ x: dir[0] * 100, y: dir[1] * 100, z: dir[2] * 100 }); } B.einpassen(true); if (ziel) { const d = B.kam.position.clone().sub(B.steuer.target).multiplyScalar(zoom); B.steuer.target.set(...ziel); B.kam.position.copy(B.steuer.target).add(d); B.steuer.update(); } else if (zoom !== 1) { B.kam.position.sub(B.steuer.target).multiplyScalar(zoom).add(B.steuer.target); B.steuer.update(); } B.r.shadowMap.needsUpdate = true; B.halt = false; B.zeichne(); B.halt = true; };
+window.bereit = true;
+</script></body></html>

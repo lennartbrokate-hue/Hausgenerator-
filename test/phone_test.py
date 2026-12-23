@@ -1,0 +1,65 @@
+# Handy-Test: Aufteilung auf sechs Bildschirmgrößen und Bedienung mit echten Touch-Ereignissen.
+# Aufruf: python3 test/phone_test.py
+import sys, math
+from seite import *
+from netz import dienste
+OUT = os.environ.get('OUT', os.path.join(ROOT, 'test', 'aus', 'handy')); os.makedirs(OUT, exist_ok=True)
+mist = []
+def check(ok, was):
+    print(('ok  ' if ok else 'XX  ') + was, flush=True)
+    if not ok: mist.append(was)
+LAGE = """() => {
+  const da = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('[hidden]') && (!e.closest('details:not([open])') || e.matches('summary')); };
+  const klein = [], schrift = [], ab = [];
+  for (const e of document.querySelectorAll('button, summary, label.haken, nav label, nav a, .input, .wert')) { if (!da(e) || e.disabled) continue; const r = e.getBoundingClientRect(); if (r.height < 39.5) klein.push((e.id || e.className || e.textContent.trim().slice(0, 18)) + ' ' + Math.round(r.height)); }
+  for (const e of document.querySelectorAll('input[type=text]')) if (da(e) && parseFloat(getComputedStyle(e).fontSize) < 16) schrift.push(e.id || e.getAttribute('aria-label'));
+  for (const e of document.querySelectorAll('.opt span, .btn, .seg button, .fach')) if (da(e) && e.scrollWidth > e.clientWidth + 1) ab.push(e.textContent.trim().slice(0, 24));
+  const f = document.querySelector('.leiste-fuss').getBoundingClientRect(), b = document.querySelector('.buehne').getBoundingClientRect();
+  return { sw: document.scrollingElement.scrollWidth, iw: innerWidth, ih: innerHeight, klein, schrift, ab, fuss: f.bottom, bh: b.height, bw: b.width };
+}"""
+def ziehen(cdp, von, nach, n=12):
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(von)]})
+    for k in range(1, n + 1):
+        t = k / n; cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': a[0] + (b[0] - a[0]) * t, 'y': a[1] + (b[1] - a[1]) * t, 'id': i} for i, (a, b) in enumerate(zip(von, nach))]})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+def ruhig(p): # warten, bis das weiche Scrollen fertig ist
+    p.wait_for_timeout(300); alt, gleich = None, 0
+    for _ in range(60):
+        y = p.evaluate('window.scrollY'); gleich = gleich + 1 if y == alt else 0; alt = y
+        if gleich >= 4: return
+        p.wait_for_timeout(150)
+kam = lambda p: p.evaluate("() => { const B = window.__hg.buehne, c = B.kam.position, t = B.steuer.target; return [c.x, c.y, c.z, c.distanceTo(t)]; }")
+httpd, fehler = serve(), []
+with sync_playwright() as pw:
+    br = browser(pw)
+    for (w, h) in [(320, 568), (360, 740), (390, 844), (430, 932), (844, 390), (768, 1024)]:
+        ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True); p = oeffnen(ctx, fehler); klein, schrift, ab, breit = set(), set(), set(), 0
+        p.evaluate("['anbau', 'balkon'].forEach((v) => document.querySelector(`#anbauNeu [data-v=\"${v}\"]`).click())"); fertig(p)
+        for k in range(1, 8):
+            p.evaluate(f"document.querySelector('#st{k}').open = true"); p.wait_for_timeout(220)
+            if k == 7: p.evaluate("document.querySelector('.fach').click()"); p.wait_for_timeout(80)
+            r = p.evaluate(LAGE); klein.update(r['klein']); schrift.update(r['schrift']); ab.update(r['ab']); breit = max(breit, r['sw'] - r['iw'])
+        p.evaluate("window.scrollTo(0, 0)"); r = p.evaluate(LAGE); t = f'{w}×{h}'
+        check(breit <= 1, f'{t}: kein seitliches Scrollen'); check(not klein, f'{t}: Tippflächen ab 40 px {sorted(klein)[:5] if klein else ""}')
+        check(not schrift, f'{t}: Eingabefelder mit 16 px {sorted(schrift)[:4] if schrift else ""}'); check(not ab, f'{t}: nichts abgeschnitten {sorted(ab)[:6] if ab else ""}')
+        check(r['fuss'] <= r['ih'] + 1, f'{t}: Knöpfe unten im Bild'); check(r['bh'] >= 200, f'{t}: Bühne {round(r["bw"])} × {round(r["bh"])} px')
+        p.screenshot(path=f'{OUT}/{w}x{h}.png'); ctx.close()
+    ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, accept_downloads=True); dienste(ctx, {'ort': 'eins'}); p = oeffnen(ctx, fehler); cdp = ctx.new_cdp_session(p)
+    p.tap('#vorlagen .opt[data-v="friesen"]'); fertig(p); check(p.evaluate("window.__hg.p.dach.form") == 'krueppel', 'Haustyp angetippt'); p.tap('#btnZurueck'); fertig(p); check(p.evaluate("window.__hg.p.dach.form") == 'sattel', 'zurückgenommen')
+    b = p.locator('#three canvas').bounding_box(); cx, cy = b['x'] + b['width'] / 2, b['y'] + b['height'] / 2; a = kam(p)
+    ziehen(cdp, [(cx - 60, cy)], [(cx + 60, cy + 10)]); p.wait_for_timeout(500); c = kam(p); check(math.dist(a[:3], c[:3]) > 5, 'Haus mit einem Finger gedreht')
+    ziehen(cdp, [(cx - 30, cy), (cx + 30, cy)], [(cx - 110, cy), (cx + 110, cy)]); p.wait_for_timeout(500); d = kam(p); check(d[3] < c[3] * 0.95, 'mit zwei Fingern gezoomt')
+    p.tap('#btnMitte'); p.wait_for_timeout(200); p.tap('#btnLicht'); p.wait_for_timeout(900); check(p.evaluate("document.querySelector('.buehne').classList.contains('nacht')"), 'Licht angetippt'); p.screenshot(path=f'{OUT}/licht.png'); p.tap('#btnLicht')
+    p.tap('#st4 > summary'); ruhig(p); check(p.evaluate("document.querySelectorAll('.step[open]').length") == 1, 'nur ein Schritt offen')
+    o = p.evaluate("[document.querySelector('#st4 > summary').getBoundingClientRect().top, document.querySelector('.buehne').getBoundingClientRect().bottom]"); check(-2 <= o[0] - o[1] <= 40, f'geöffneter Schritt steht unter der Bühne ({round(o[0] - o[1])} px)')
+    mitte = lambda n: p.evaluate("(n) => { const r = document.querySelector(`#fassade .oe[data-nr='${n}']`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", n)
+    x, y = mitte(0); ziehen(cdp, [(x, y)], [(x + 34, y)]); fertig(p); z = p.evaluate("[window.__hg.p.seiten.v.auto, window.__hg.wahl]"); check(z[0] is False and z[1] is not None, 'Fenster mit dem Finger verschoben'); x2, _ = mitte(z[1]); check(abs(x2 - x - 34) < 14, f'Fenster liegt unter dem Finger ({x2 - x:.0f} px)'); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/fassade.png')
+    p.tap('#st7 > summary'); ruhig(p); p.tap('.fach[data-k="dach"]'); p.wait_for_timeout(150); p.tap('#palette button[data-id="schwarz"]'); fertig(p); check(p.evaluate("window.__hg.p.farben.dach") == 'schwarz', 'Dachfarbe angetippt'); p.screenshot(path=f'{OUT}/farben.png')
+    p.tap('#st1 > summary'); ruhig(p); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.tap('#btnSuche'); p.wait_for_selector('.lageplan', timeout=30000); p.wait_for_timeout(700); p.evaluate("document.querySelector('.lageplan').scrollIntoView({ block: 'center' })"); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/adresse.png')
+    f = p.evaluate("[...document.querySelectorAll('.lageplan .p')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); })"); check(min(f) >= 40, f'Pfeile im Lageplan groß genug zum Tippen {f}'); p.tap('#hausNehmen'); fertig(p); check(p.evaluate("window.__hg.p.haus.l") == 9.8, 'Haus aus der Adresse übernommen')
+    for v in ('platte', 'fassade', 'haus'): p.tap(f'#ansicht [data-v="{v}"]'); p.wait_for_timeout(350); p.screenshot(path=f'{OUT}/ansicht_{v}.png')
+    with p.expect_download(timeout=90000) as d: p.tap('#btnLaden')
+    check(d.value.suggested_filename.endswith('.3mf'), 'Projektdatei geladen: ' + d.value.suggested_filename)
+    br.close()
+check(not fehler, f'keine Fehler in der Konsole {fehler[:3] if fehler else ""}')
+print('\n' + (f'{len(mist)} Punkte offen: {mist}' if mist else 'alles in Ordnung')); sys.exit(1 if mist else 0)

@@ -1,0 +1,41 @@
+Hausgenerator – verwendete Bibliotheken, Schriften und Daten
+============================================================
+
+Bibliotheken und Schriften
+--------------------------
+Sie werden beim Öffnen der Seite über das CDN jsDelivr in festen Versionen geladen
+(js/vendor.js, index.html). Ihre Lizenztexte liegen in den jeweiligen Paketen.
+
+- manifold-3d 3.5.5 (Geometriekern, WebAssembly) – Apache License 2.0 – https://github.com/elalish/manifold
+- three.js 0.170.0 (3D-Vorschau) – MIT License – https://github.com/mrdoob/three.js
+- fflate 0.8.2 (ZIP für 3MF und STL) – MIT License – https://github.com/101arrowz/fflate
+- opentype.js 1.3.4 (Schrift in Konturen) – MIT License – https://github.com/opentypejs/opentype.js
+- Fira Sans über @fontsource/fira-sans 5.3.1 – SIL Open Font License 1.1 – https://github.com/mozilla/Fira
+- Archivo Black über @fontsource/archivo-black 5.3.1 (nur auf der Seite) – SIL Open Font License 1.1 – https://github.com/Omnibus-Type/ArchivoBlack
+
+Daten der Adresssuche (nur auf Knopfdruck abgerufen)
+----------------------------------------------------
+- Amtliche 3D-Gebäude LoD2 von basemap.de: © GeoBasis-DE / BKG (Jahr des Abrufs), Creative Commons
+  Namensnennung 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), Daten verändert.
+  Nutzungsbedingungen: https://sgx.geodatenzentrum.de/public/gdz/lizenz/deu/nutzungsbedingungen_basemapde.pdf
+  Auf der Seite sind „BKG“ und „CC BY 4.0“ wie dort verlangt verlinkt.
+- Adressen (Nominatim) und Straßen (Overpass): © OpenStreetMap-Mitwirkende, Open Database License 1.0
+  (https://www.openstreetmap.org/copyright). Nutzungsregeln von Nominatim: höchstens eine Anfrage je
+  Sekunde, keine Suche beim Tippen (https://operations.osmfoundation.org/policies/nominatim/).
+
+Bei Häusern aus der Adresssuche gehört die Zeile „© GeoBasis-DE / BKG (Jahr) (Daten verändert),
+CC BY 4.0“ zum Produkt, zum Beispiel auf den Beileger oder in die Artikelbeschreibung.
+
+Testdaten im Ordner test/daten/
+-------------------------------
+- 10_695_895.glb.gz: eine Kachel der amtlichen 3D-Gebäude (Rostock), © GeoBasis-DE / BKG 2026, CC BY 4.0, unverändert
+- strassen.json: Straßen im selben Gebiet, © OpenStreetMap-Mitwirkende, ODbL 1.0, gekürzt
+
+Übernommener Code
+-----------------
+- js/lib/ (Geometrie, Schrift, Prüfungen, STL, Bambu-Projektdatei) aus dem Figurengenerator
+  (github.com/lennartbrokate-hue/congenial-disco) und dem Generator 3D-Shop
+  (github.com/fbw159/Generator_3D-Shop) des 3D-Druckservice Rostock
+- js/adresse/geodesy.js, tiles3d.js, roofs.js und der Abruf in gebaeude.js aus dem Generator 3D-Shop
+
+Haustypen, Fassaden, Dächer, Bäume und Fensterbilder sind eigene Zeichnungen in js/haus/.

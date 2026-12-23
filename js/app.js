@@ -1,0 +1,299 @@
+// app.js – Oberfläche: Baukasten, Fassadenansicht zum Verschieben der Fenster, Vorschau mit Licht, Downloads.
+// Gerechnet wird in worker.js, die Fassadenzeichnung kommt direkt aus dem Bauplan.
+import { Buehne } from './preview.js';
+import { fassadenbild } from './fassadenbild.js';
+import { bauplan, wandhoehe } from './haus/plan.js';
+import { Adresssuche } from './adresse/suche.js';
+import {
+  VERSION, PALETTE, HAUSFARBE, SEITEN, DACHFORMEN, NEIGUNG, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, BAEUME, SCHICHTEN, VORLAGEN,
+  MAX_GAUBEN, MAX_ANBAUTEN, MAX_BALKONE, MAX_OEFFNUNGEN, farbeVon, ausVorlage, normalize, normOeffnung, fmt, safeName, standardCharge,
+} from './params.js';
+
+const $ = (id) => document.getElementById(id);
+const KEY = 'hausgenerator.projekt';
+const S = { p: null, erg: null, sicht: 'haus', licht: false, offen: false, seite: 'v', wahl: null, farbe: null, worker: null, lauf: 0, uhr: null, alt: [], gruppe: null, buehne: null, bereit: false, plan: null, frist: 0, fehler: false };
+const klein = () => window.matchMedia('(max-width: 900px)').matches;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const hole = (k) => k.split('.').reduce((o, x) => (o == null ? undefined : o[x]), S.p);
+const setze = (k, v) => { const t = k.split('.'), l = t.pop(); t.reduce((o, x) => o[x], S.p)[l] = v; };
+const hm = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
+const WEG = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
+
+// ---------------------------------------------------------------------------
+// Laden, Speichern, Zurücknehmen
+// ---------------------------------------------------------------------------
+const kurz = () => JSON.stringify(S.p);
+function sichern() { try { localStorage.setItem(KEY, JSON.stringify({ p: S.p })); } catch (e) { /* privates Fenster */ } }
+const zuLink = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const ausLink = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+function laden() {
+  const m = location.hash.match(/^#h=(.+)$/);
+  if (m) { try { S.p = normalize(ausLink(m[1])); history.replaceState(null, '', location.pathname + location.search); return; } catch (e) { melde('Der Link ist unvollständig. Es geht mit deinem letzten Stand weiter.', true); } }
+  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.p) { S.p = normalize(o.p); return; } } catch (e) { /* neu anfangen */ }
+  S.p = ausVorlage('efh');
+}
+/** Jede Änderung läuft hier durch: merken, anzeigen, neu rechnen. gruppe: Züge am selben Regler zählen als eine Änderung. */
+function aendere(fn, { gruppe = null, sofort = false } = {}) {
+  const vorher = kurz(), jetzt = performance.now(); fn(); S.p = normalize(S.p);
+  if (kurz() !== vorher) { const g = S.gruppe; if (!(gruppe && g && g.k === gruppe && jetzt - g.t < 1500)) { S.alt.push(vorher); if (S.alt.length > 80) S.alt.shift(); } S.gruppe = gruppe ? { k: gruppe, t: jetzt } : null; }
+  sichern(); zeigeAlles(); rechne(sofort ? 0 : 160);
+}
+function zurueck() { const v = S.alt.pop(); if (!v) return; S.gruppe = null; S.wahl = null; S.p = normalize(JSON.parse(v)); sichern(); zeigeAlles(); rechne(0); }
+let toastUhr = null;
+function melde(t, schlecht = false) { const el = $('toast'); el.textContent = t; el.classList.toggle('bad', schlecht); el.hidden = false; clearTimeout(toastUhr); toastUhr = setTimeout(() => { el.hidden = true; }, schlecht ? 6500 : 2800); }
+
+// ---------------------------------------------------------------------------
+// Bausteine der Leiste
+// ---------------------------------------------------------------------------
+const regler = (k, t, h, min, max, step, e = '') => { const n = step >= 1 ? 0 : step >= 0.1 ? 1 : 2, frac = !e; return `<div class="regler" data-k="${k}" data-n="${n}" ${frac ? 'data-anteil="1"' : ''}><div class="kopfz"><span>${t}${h ? `<small>${h}</small>` : ''}</span>${frac ? '' : `<label class="wert"><input type="text" inputmode="decimal" aria-label="${esc(t)}" autocomplete="off"><em>${e}</em></label>`}</div><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${esc(t)}"></div>`; };
+const zahl = (k, t, h, min, max) => `<div class="zahlzeile" data-z="${k}" data-min="${min}" data-max="${max}"><span>${t}${h ? `<small>${h}</small>` : ''}</span><div class="zahl"><button data-d="-1" aria-label="${esc(t)}: weniger">−</button><b></b><button data-d="1" aria-label="${esc(t)}: mehr">+</button></div></div>`;
+const knoepfe = (o) => Object.entries(o).map(([v, t]) => `<button data-v="${v}" aria-pressed="false">${t}</button>`).join('');
+const wahlfeld = (k, o, cls = '') => `<div class="seg ${cls}" data-wahl="${k}">${knoepfe(o)}</div>`;
+const DACHBILD = {
+  sattel: 'M5 31V18l9-10 9 10v13zM14 8h27l11 10M23 18h29M23 31h29V18', krueppel: 'M5 31V18l5.500-6h7L23 18v13zM10.500 12l5-5h24M17.500 12l-2-5M39.500 7 52 18H23M23 31h29V18', walm: 'M5 31V18h18v13zM5 18l13-10 5 10M18 8h20l14 10H23M23 31h29V18',
+  zelt: 'M5 31V18h18v13zM5 18 28.500 6 52 18M28.500 6 23 18h29M23 31h29V18', mansard: 'M5 31V19h18v12zM5 19l3-8 12 0 3 8M8 11l11-5h16l14 5H20M49 11l3 8H23M23 31h29V19', pult: 'M5 31V20l18-9v20zM5 20h2M23 11h29v20H23M5 20l3-2', flach: 'M5 31V14h18v17zM23 14h29v17H23M5 14l5-5h47l-5 5M57 9v17l-5 5',
+};
+function baueLeiste() {
+  for (const el of document.querySelectorAll('[data-regler]')) { const d = el.dataset; el.outerHTML = regler(d.regler, d.t, d.h, +d.min, +d.max, +d.step, d.e).replace('class="regler"', `class="regler" ${el.id ? `id="${el.id}"` : ''}`); }
+  for (const el of document.querySelectorAll('[data-zahl]')) { const d = el.dataset; el.outerHTML = zahl(d.zahl, d.t, d.h, +d.min, +d.max); }
+  $('dachform').innerHTML = Object.entries(DACHFORMEN).map(([v, t]) => `<button class="opt" data-v="${v}" aria-pressed="false"><svg viewBox="0 0 60 36" aria-hidden="true"><path d="${DACHBILD[v]}"/></svg><span>${t}</span></button>`).join(''); $('dachform').dataset.wahl = 'dach.form';
+  for (const [id, o] of [['deckung', DECKUNGEN], ['matUnten', FASSADEN], ['matOben', FASSADEN], ['fensterart', FENSTERARTEN], ['baeume', BAEUME], ['schicht', SCHICHTEN]]) $(id).innerHTML = knoepfe(o);
+  $('seite').innerHTML = knoepfe(SEITEN);
+  $('vorlagen').innerHTML = VORLAGEN.map((v) => `<button class="opt" data-v="${v.id}"><img src="bilder/vorlagen/${v.id}.jpg" alt="" loading="lazy" width="236" height="200"><span>${v.label}</span></button>`).join('');
+  $('gaubeNeu').innerHTML = Object.entries(GAUBEN).map(([v, t]) => `<button class="btn quiet small" data-v="${v}">+ ${t}</button>`).join('');
+  $('anbauNeu').innerHTML = [...Object.entries(ANBAUTEN), ['balkon', 'Balkon']].map(([v, t]) => `<button class="btn quiet small" data-v="${v}">+ ${t}</button>`).join('');
+}
+
+/** Werte in alle Regler, Zahlen, Haken und Felder schreiben (das gerade benutzte Feld bleibt unberührt). */
+function werte(wurzel = $('inhalt')) {
+  const aktiv = document.activeElement;
+  for (const el of wurzel.querySelectorAll('.regler[data-k]')) { const v = hole(el.dataset.k); if (v == null) continue; const [t, r] = [el.querySelector('input[type=text]'), el.querySelector('input[type=range]')]; if (t && aktiv !== t) t.value = fmt(v, +el.dataset.n); if (+r.value !== v) r.value = v; }
+  for (const el of wurzel.querySelectorAll('.zahlzeile')) { const v = hole(el.dataset.z); el.querySelector('b').textContent = v; const [m, p] = el.querySelectorAll('button'); m.disabled = v <= +el.dataset.min; p.disabled = v >= +el.dataset.max; }
+  for (const el of wurzel.querySelectorAll('[data-haken]')) el.checked = !!hole(el.dataset.haken);
+  for (const el of wurzel.querySelectorAll('[data-wahl]')) { const v = String(hole(el.dataset.wahl)); for (const b of el.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', b.dataset.v === v); }
+  for (const el of wurzel.querySelectorAll('[data-text]')) if (aktiv !== el) el.value = hole(el.dataset.text) || '';
+}
+
+// ---------------------------------------------------------------------------
+// Anzeige
+// ---------------------------------------------------------------------------
+const liste = (id, schl, html) => { const el = $(id); if (el.dataset.schl === schl) return; el.dataset.schl = schl; el.innerHTML = html(); };
+const FACH = { dach: 'Dach', platte: 'Platte', garten: 'Garten', balkon: 'Balkon', carport: 'Carport' };
+
+function zeigeAlles() {
+  const p = S.p, H = p.haus, D = p.dach; S.plan = bauplan(p); const P = S.plan;
+  // Dach
+  const sp = NEIGUNG[D.form], rn = $('rNeigung'); rn.hidden = D.form === 'flach'; const r = rn.querySelector('input[type=range]'); r.min = sp[0]; r.max = sp[1];
+  liste('dachrichtung', D.form, () => (D.form === 'sattel' || D.form === 'krueppel' ? `<p class="sublabel">Giebel</p>${wahlfeld('dach.dreh', { 0: 'an den Seiten', 1: 'vorn und hinten' })}` : D.form === 'pult' ? `<p class="sublabel">Dach fällt ab nach</p>${wahlfeld('dach.dreh', { 0: 'vorn', 1: 'rechts', 2: 'hinten', 3: 'links' })}` : ''));
+  $('deckung').hidden = D.form === 'flach'; $('deckung').previousElementSibling.hidden = D.form === 'flach'; $('kaminOrt').hidden = !p.schornstein.an;
+  const gaubenGehen = D.form !== 'flach' && D.form !== 'pult'; for (const e of [$('gauben'), $('gaubeNeu'), $('gauben').previousElementSibling]) e.hidden = !gaubenGehen; $('gaubeNeu').hidden = !gaubenGehen || p.gauben.length >= MAX_GAUBEN;
+  const seiten = D.form === 'sattel' || D.form === 'krueppel' ? (D.dreh % 2 ? { l: 'Links', r: 'Rechts' } : { v: 'Vorn', h: 'Hinten' }) : SEITEN;
+  liste('gauben', p.gauben.map((g) => g.art).join() + Object.keys(seiten).join(''), () => p.gauben.map((g, i) => `<div class="karte" data-liste="gauben" data-i="${i}"><div class="titel"><b>${GAUBEN[g.art]}</b><button class="weg" aria-label="Gaube entfernen">${WEG}</button></div>${wahlfeld(`gauben.${i}.seite`, seiten)}${regler(`gauben.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`gauben.${i}.b`, 'Breite', '', 1, 6, 0.1, 'm')}</div>`).join(''));
+  // Maße
+  const ob = P.zT / P.k + (P.dach.typ === 'kappe' ? P.dach.hf : P.dach.hoch) / P.k; $('hoeheHinweis').textContent = `Traufe ${fmt(P.zT / P.k)} m, höchster Punkt ${fmt(ob)} m über dem Rasen.`;
+  // Fassade
+  const ohneOben = H.g === 1 && P.waende.filter((w) => w.haupt).every((w) => w.oben.every((q) => q[1] < 1)); for (const e of [$('matOben'), $('matObenT')]) e.hidden = ohneOben; $('matUntenT').textContent = ohneOben ? 'Wände' : 'Erdgeschoss'; $('matObenT').textContent = H.g > 1 ? 'Obergeschoss und Giebel' : 'Giebel';
+  zeigeSeite();
+  // Anbauten und Balkone
+  liste('anbauten', p.anbauten.map((a) => a.art).join(), () => p.anbauten.map((a, i) => `<div class="karte" data-liste="anbauten" data-i="${i}"><div class="titel"><b>${ANBAUTEN[a.art]}</b><button class="weg" aria-label="${ANBAUTEN[a.art]} entfernen">${WEG}</button></div>${wahlfeld(`anbauten.${i}.seite`, SEITEN)}${regler(`anbauten.${i}.x`, 'Lage an der Wand', '', 0, 1, 0.01)}${regler(`anbauten.${i}.b`, 'Breite', 'entlang der Hauswand', 2, 14, 0.1, 'm')}${regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 1.8, 10, 0.1, 'm')}${a.art === 'quer' ? '' : regler(`anbauten.${i}.h`, 'Höhe der Wände', '', 2.2, 8, 0.1, 'm')}${a.art === 'carport' || a.art === 'quer' ? '' : wahlfeld(`anbauten.${i}.dach`, ANBAUDACH)}</div>`).join(''));
+  const geschoss = (g) => (g >= H.g ? 'Dach' : `${g}. Stock`), stock = Object.fromEntries(Array.from({ length: H.g }, (_, i) => [i + 1, geschoss(i + 1)]));
+  liste('balkone', p.balkone.length + '|' + H.g, () => p.balkone.map((b, i) => `<div class="karte" data-liste="balkone" data-i="${i}"><div class="titel"><b>Balkon</b><button class="weg" aria-label="Balkon entfernen">${WEG}</button></div>${wahlfeld(`balkone.${i}.seite`, SEITEN)}${H.g > 0 ? wahlfeld(`balkone.${i}.g`, stock) : ''}${regler(`balkone.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`balkone.${i}.b`, 'Breite', '', 1.4, 8, 0.1, 'm')}${regler(`balkone.${i}.t`, 'Tiefe', '', 0.8, 2.4, 0.1, 'm')}</div>`).join(''));
+  for (const b of $('anbauNeu').children) b.hidden = b.dataset.v === 'balkon' ? p.balkone.length >= MAX_BALKONE : p.anbauten.length >= MAX_ANBAUTEN;
+  // Farben
+  zeigeFarben(); $('charge').placeholder = standardCharge(); $('massstab').textContent = `Maßstab etwa 1:${Math.round(1000 / P.k / 5) * 5}. Die Grundplatte wird ${Math.round(P.platte.x1 - P.platte.x0)} × ${Math.round(P.platte.y1 - P.platte.y0)} mm groß.`;
+  werte();
+  const sum = { 1: '', 2: `${fmt(H.l)} × ${fmt(H.b)} m, ${H.g === 1 ? '1 Geschoss' : `${H.g} Geschosse`}`, 3: `${DACHFORMEN[D.form]}${D.form === 'flach' ? '' : ` ${D.neigung}°`}`, 4: ohneOben || p.fassade.unten === p.fassade.oben ? FASSADEN[p.fassade.unten] : `${FASSADEN[p.fassade.unten]}, ${FASSADEN[p.fassade.oben]}`, 5: [...p.anbauten.map((a) => ANBAUTEN[a.art]), ...p.balkone.map(() => 'Balkon')].join(', ') || 'keine', 6: p.text.vorn || (p.text.nummer ? `Nr. ${p.text.nummer}` : ''), 7: `${P.groesse} mm` };
+  for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
+  $('btnZurueck').disabled = !S.alt.length;
+  if (S.sicht === 'fassade') zeichneFassade();
+}
+
+function zeigeFarben() {
+  const p = S.p, da = ['dach', 'platte', 'garten', ...(p.balkone.length ? ['balkon'] : []), ...(p.anbauten.some((a) => a.art === 'carport') ? ['carport'] : [])], f = (k) => (p.farben[k] === 'haus' ? { ...HAUSFARBE, label: 'Wie die Wände' } : p.farben[k] === 'dach' ? { ...farbeVon(p.farben.dach), label: 'Wie das Dach' } : farbeVon(p.farben[k]));
+  if (!da.includes(S.farbe)) S.farbe = null;
+  $('faecher').innerHTML = da.map((k) => { const c = f(k); return `<button class="fach" data-k="${k}" aria-expanded="${S.farbe === k}"><i style="--c:${c.color}"></i>${FACH[k]}</button>`; }).join('');
+  const Q = $('palette'); Q.hidden = !S.farbe; if (!S.farbe) return; const jetzt = p.farben[S.farbe], extra = S.farbe === 'balkon' || S.farbe === 'carport' ? [['haus', HAUSFARBE.color, 'Wie Wände'], ['dach', farbeVon(p.farben.dach).color, 'Wie Dach']] : [];
+  Q.innerHTML = [...extra, ...PALETTE.map((c) => [c.id, c.color, c.label])].map(([id, c, l]) => `<button data-id="${id}" aria-pressed="${id === jetzt}"><i style="--c:${c}"></i>${esc(l)}</button>`).join('') + `<label><i></i>Andere<input type="color" value="${f(S.farbe).color.toLowerCase()}"></label>`;
+  Q.querySelector('input').addEventListener('change', (e) => { const k = S.farbe; S.farbe = null; aendere(() => { p.farben[k] = e.target.value; S.p.farben[k] = e.target.value; }); });
+}
+
+// ---------------------------------------------------------------------------
+// Fenster und Türen einer Seite
+// ---------------------------------------------------------------------------
+function zeigeSeite() {
+  const s = S.seite, e = S.p.seiten[s], P = S.plan; for (const b of $('seite').children) b.setAttribute('aria-pressed', b.dataset.v === s);
+  const o = S.wahl != null ? (e.auto ? P.auto(s) : e.liste)[S.wahl] : null; if (!o) S.wahl = null;
+  const arten = Object.fromEntries(Object.entries(OEFFNUNGEN).map(([k, v]) => [k, v.label])), boden = o && ['tuer', 'tor', 'terrasse'].includes(o.a), schl = `${s}|${e.auto}|${e.tuer == null}|${S.wahl}|${o ? o.a : ''}|${e.auto ? '' : e.liste.length}`;
+  liste('seitenfeld', schl, () => (o ? `<div class="karte"><div class="titel"><b>${arten[o.a]}</b><button class="btn quiet small" id="oKopie">Kopie</button><button class="weg" id="oWeg" aria-label="Löschen">${WEG}</button></div>
+      <div class="seg umbruch" id="oArt">${knoepfe(arten)}</div><div id="oMasse"></div></div>` : '')
+    + (e.auto ? `${zahl(`seiten.${s}.n`, 'Fenster je Geschoss', '', 0, 8)}<label class="haken"><input type="checkbox" id="mitTuer" ${e.tuer == null ? '' : 'checked'}> Haustür auf dieser Seite</label>${e.tuer == null ? '' : regler(`seiten.${s}.tuer`, 'Haustür links – rechts', '', 0.05, 0.95, 0.01)}` : `<div class="knopfreihe" id="oNeu">${Object.entries(arten).map(([k, t]) => `<button class="btn quiet small" data-v="${k}">+ ${t}</button>`).join('')}</div><button class="btn quiet small" id="oAuto">Wieder selbst verteilen lassen</button>`)
+    + `<p class="hint">${e.auto ? 'Tippe in der Fassade auf ein Fenster, um es zu verschieben, zu ändern oder zu löschen.' : 'Fenster in der Fassade antippen und ziehen.'}</p>`);
+  if (o) {
+    const M = $('oMasse'), zeile = (k, t, min, max, st) => `<div class="regler" data-o="${k}" data-n="2"><div class="kopfz"><span>${t}</span><label class="wert"><input type="text" inputmode="decimal" autocomplete="off" aria-label="${t}"><em>m</em></label></div><input type="range" min="${min}" max="${max}" step="${st}" aria-label="${t}"></div>`, m = o.a + S.wahl + s;
+    if (M.dataset.m !== m) { M.dataset.m = m; M.innerHTML = zeile('b', 'Breite', 0.5, 6, 0.05) + (o.a === 'rund' ? '' : zeile('h', 'Höhe', 0.5, 3, 0.05)) + (boden ? '' : zeile('br', 'Brüstung über dem Fußboden', 0, 2.2, 0.05)); }
+    for (const q of M.querySelectorAll('.regler')) { const v = o[q.dataset.o], [t, r] = [q.querySelector('input[type=text]'), q.querySelector('input[type=range]')]; if (document.activeElement !== t) t.value = fmt(v, 2); if (+r.value !== v) r.value = v; }
+    for (const b of $('oArt').children) b.setAttribute('aria-pressed', b.dataset.v === o.a);
+  }
+}
+/** Eine Seite von Hand bearbeiten: Aus der Automatik wird eine feste Liste. */
+function handarbeit(fn, opt) { const s = S.seite; aendere(() => { const e = S.p.seiten[s]; if (e.auto) S.p.seiten[s] = { ...e, auto: false, liste: S.plan.auto(s).map((o) => normOeffnung(o, S.p.haus.g)) }; fn(S.p.seiten[s].liste, S.p.seiten[s]); }, opt); }
+function neueOeffnung(a) {
+  if ((S.p.seiten[S.seite].liste || []).length >= MAX_OEFFNUNGEN) { melde('Mehr Öffnungen passen auf diese Seite nicht.', true); return; }
+  // freie Stelle suchen: Erdgeschoss zuerst, von der Mitte nach außen
+  const e = S.p.seiten[S.seite], da = e.auto ? S.plan.auto(S.seite) : e.liste, W = S.plan.R[S.seite].len / S.plan.k, d = OEFFNUNGEN[a]; let ort = null;
+  for (let g = 0; g < S.p.haus.g && !ort; g++) for (let i = 0; i < 44 && !ort; i++) { const x = 0.5 + ((i & 1 ? 1 : -1) * Math.ceil(i / 2)) / 44; if (x * W < d.b / 2 + 0.35 || x * W > W - d.b / 2 - 0.35) continue; if (!da.some((o) => o.g === g && Math.abs(o.x - x) * W < (o.b + d.b) / 2 + 0.25)) ort = { g, x }; }
+  if (!ort) { melde(`Für ${d.label} ist hier kein Platz mehr. Schieb erst etwas zur Seite.`, true); return; }
+  handarbeit((L) => { L.push(normOeffnung({ a, ...ort, b: d.b, h: d.h, br: d.br }, S.p.haus.g)); S.wahl = L.length - 1; });
+}
+
+function zeichneFassade() {
+  const el = $('fassade'); if (!S.plan || el.hidden) return; const B = fassadenbild(S.plan, S.seite, { wahl: S.wahl, nacht: S.licht, breit: el.clientWidth, hoch: el.clientHeight, oben: klein() ? 58 : 76 }); S.bild = B; el.innerHTML = B.svg;
+}
+/** Ziehen in der Fassade: waagerecht frei mit Rasten an Nachbarn, senkrecht über Brüstung und Geschoss. */
+function verdrahteFassade() {
+  const el = $('fassade'); let z = null;
+  const nr = (e) => { const g = e.target.closest('.oe'); return g ? +g.dataset.nr : null; };
+  el.addEventListener('pointerdown', (e) => {
+    const n = nr(e); if (n == null) { if (S.wahl != null) { S.wahl = null; zeigeSeite(); werte($('seitenfeld')); zeichneFassade(); } return; }
+    const w = S.bild.wand, o = w.oeffnungen.find((q) => q.nr === n); if (S.wahl !== n) { S.wahl = n; zeigeSeite(); werte($('seitenfeld')); zeichneFassade(); }
+    z = { id: e.pointerId, x: e.clientX, y: e.clientY, o, w, los: false }; try { el.setPointerCapture(e.pointerId); } catch (x) { /* Test ohne echten Zeiger */ } e.preventDefault();
+  });
+  const ziel = (e) => {
+    const { k } = S.bild, P = S.plan, M = P.k, { o, w } = z, G = S.p.haus.g; let u = o.u + (e.clientX - z.x) / k; const rast = [], andere = w.oeffnungen.filter((q) => q !== o);
+    for (const q of [...andere.map((a) => a.u), w.len / 2]) if (Math.abs(q - u) < 5 / k + 0.6) { u = q; rast.push(['u', q]); break; }
+    u = Math.min(Math.max(u, o.b / 2 + 3.6), w.len - o.b / 2 - 3.6);
+    const v0 = o.v0 - (e.clientY - z.y) / k, steht = ['tuer', 'tor', 'terrasse'].includes(o.a); let g = 0; for (let i = 0; i <= G; i++) if (v0 >= P.zF[i] - 0.35 * S.p.haus.gh * M) g = i;
+    let br = steht ? 0 : Math.max(0, (v0 - P.zF[g]) / M); const gl = andere.find((q) => q.g === g && !['tuer', 'tor', 'terrasse'].includes(q.a) && Math.abs(q.br - br) < 0.14); if (!steht && gl) { br = gl.br; rast.push(['v', P.zF[g] + br * M]); } br = Math.round(br * 20) / 20;
+    return { u, x: u / w.len, g, br, v0: P.zF[g] + br * M, rast };
+  };
+  el.addEventListener('pointermove', (e) => {
+    if (!z || e.pointerId !== z.id) return; if (!z.los && Math.hypot(e.clientX - z.x, e.clientY - z.y) < 5) return; z.los = true;
+    const t = ziel(e), g = el.querySelector(`.oe[data-nr="${z.o.nr}"]`), H = el.querySelector('.hilfslinien'); if (!g) return; g.classList.add('zieht'); g.setAttribute('transform', `translate(${(t.u - z.o.u).toFixed(2)} ${(z.o.v0 - t.v0).toFixed(2)})`);
+    H.innerHTML = t.rast.map(([a, q]) => (a === 'u' ? `<line x1="${q}" x2="${q}" y1="-400" y2="0"` : `<line x1="-200" x2="600" y1="${-q}" y2="${-q}"`) + ' stroke="#ec008c" stroke-width=".35" stroke-dasharray="2 1.5"/>').join('');
+  });
+  const ende = (e) => { if (!z || e.pointerId !== z.id) return; const t = z.los && e.type === 'pointerup' ? ziel(e) : null, n = z.o.nr; z = null; if (!t) { if (e.type !== 'pointerup') zeichneFassade(); return; } handarbeit((L) => { if (L[n]) Object.assign(L[n], { x: t.x, g: t.g, br: t.br }); }); };
+  el.addEventListener('pointerup', ende); el.addEventListener('pointercancel', ende);
+}
+
+// ---------------------------------------------------------------------------
+// Rechnen
+// ---------------------------------------------------------------------------
+function neuerWorker() { S.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); S.worker.onerror = (e) => { $('busy').hidden = true; melde('Der Rechenprozess startet nicht: ' + (e.message || 'Browser zu alt oder keine Verbindung'), true); }; }
+/** Auftrag an den Rechenprozess. Antwortet er nicht (Fehler im Programm), wird er beendet und neu gestartet. */
+function sende(msg, transfer = []) {
+  return new Promise((ok, nein) => {
+    const id = ++S.lauf, w = S.worker; let uhr = 0; const ende = () => { clearTimeout(uhr); w.removeEventListener('message', h); };
+    const h = (ev) => { const m = ev.data; if (m.id !== id) return; ende(); if (m.type === 'error') nein(new Error(m.message)); else ok(m); };
+    uhr = setTimeout(() => { ende(); w.terminate(); neuerWorker(); nein(Object.assign(new Error('Die Berechnung dauert zu lange.'), { haengt: true })); }, S.frist || (S.erg ? 75000 : 240000)); // beim ersten Mal laden Geometriekern und Schriften mit
+    w.addEventListener('message', h); w.postMessage({ ...msg, id }, transfer);
+  });
+}
+/** Neu rechnen; kommt während einer Rechnung eine Änderung, läuft danach genau eine weitere. */
+function rechne(warte = 160) {
+  clearTimeout(S.uhr);
+  S.uhr = setTimeout(async () => {
+    if (S.rechnet) { S.nochmal = true; return; }
+    S.rechnet = true; const spaet = setTimeout(() => { $('busyText').textContent = 'Baue das Haus …'; $('busy').hidden = false; }, 420);
+    try { do { S.nochmal = false; const e = await sende({ type: 'build', params: S.p }), halten = !!S.erg; S.erg = e; S.fehler = false; zeigeErgebnis(); if (S.sicht !== 'fassade') S.buehne.zeige(S.erg, S.sicht, halten); else S.veraltet = true; } while (S.nochmal); } catch (e) { const weg = S.erg && S.alt.length > 0 && !S.fehler; S.fehler = true; if (weg) zurueck(); melde(weg ? 'Dieses Haus lässt sich so nicht berechnen. Die letzte Änderung ist zurückgenommen.' : 'Fehler beim Rechnen: ' + e.message, true); } finally { clearTimeout(spaet); $('busy').hidden = true; S.rechnet = false; }
+  }, warte);
+}
+const titel = () => S.p.text.vorn.trim() || 'Mein Haus';
+
+function zeigeErgebnis() {
+  const e = S.erg, rw = e.rw, P = e.platte;
+  const zeilen = [['Haus', `${fmt(e.mass[0], 0)} × ${fmt(e.mass[1], 0)} mm, ${fmt(e.mass[2], 0)} mm hoch`], ['Mit Garten', `${fmt(P.x1 - P.x0, 0)} × ${fmt(P.y1 - P.y0, 0)} mm, Maßstab etwa 1:${Math.round(e.massstab)}`], ...(e.lichtHoehe ? [['Licht', `${e.kerzen.length === 2 ? 'zwei LED-Teelichter' : 'ein LED-Teelicht'} bis Ø 40 mm, höchstens ${Math.floor(e.lichtHoehe - 1)} mm hoch`]] : []), ['Druckplatten', rw.platten.map((q) => `${q.name} (${hm(q.zeit)}, ${q.g} g)`).join(', ')], ['Farbwechsel', rw.wechsel === 1 ? 'einer, bei der Grundplatte' : String(rw.wechsel)], ['Zusammen', `etwa ${hm(rw.zeit)} und ${rw.g} g`]];
+  $('stats').innerHTML = zeilen.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  const w = [...e.hinweise.map((h) => h.text), ...e.probleme.map((x) => 'Prüfung: ' + x)]; $('warns').innerHTML = w.map((x) => `<li>${esc(x)}</li>`).join('');
+  $('bau').innerHTML = e.zusammenbau.map((x) => `<li>${esc(x)}</li>`).join(''); $('ergebnis').hidden = false; $('btnLaden').disabled = false;
+  $('fussTitel').textContent = titel(); $('fussText').textContent = `etwa ${hm(rw.zeit)}, ${rw.g} g`;
+  $('legende').innerHTML = e.filamente.map((c) => `<span><i class="spule" style="--c:${c.color}"></i>${esc(c.label)}</span>`).join('');
+}
+
+function sicht(v) {
+  const neu = S.sicht !== v; S.sicht = v; const f = v === 'fassade'; $('three').hidden = f; $('fassade').hidden = !f; $('legende').hidden = f; $('btnOffen').hidden = v !== 'haus'; $('btnMitte').hidden = f; nacht();
+  for (const b of $('ansicht').children) b.setAttribute('aria-pressed', b.dataset.v === v); if (f) { zeichneFassade(); return; } S.buehne.groesse(); if (S.erg && (neu || S.veraltet)) { S.buehne.zeige(S.erg, v, false); S.veraltet = false; }
+}
+const nacht = () => { $('three').closest('.buehne').classList.toggle('nacht', S.licht && S.sicht !== 'platte'); };
+function licht(an) { S.licht = an; $('btnLicht').setAttribute('aria-pressed', an); $('btnLicht').querySelector('span').textContent = an ? 'Licht aus' : 'Licht an'; if (S.sicht === 'platte') sicht('haus'); nacht(); S.buehne.schalte(an); if (S.sicht === 'fassade') zeichneFassade(); }
+function offen(auf) { S.offen = auf; $('btnOffen').setAttribute('aria-pressed', auf); $('btnOffen').title = auf ? 'Dach aufsetzen' : 'Dach abnehmen'; $('btnOffen').setAttribute('aria-label', $('btnOffen').title); S.buehne.oeffne(auf); }
+
+// ---------------------------------------------------------------------------
+// Dateien
+// ---------------------------------------------------------------------------
+function lade(bytes, datei, typ) { const url = URL.createObjectURL(new Blob([bytes], { type: typ })), a = document.createElement('a'); a.href = url; a.download = datei; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); }
+async function datei(art) {
+  if (!S.erg) return; $('busyText').textContent = 'Datei wird geschrieben …'; $('busy').hidden = false;
+  try {
+    const n = S.erg.datei;
+    if (art === '3mf' || art === 'png') {
+      const v = S.sicht; if (v !== 'haus') sicht('haus');
+      const gross = await S.buehne.bild(art === 'png' ? 1600 : 512, { licht: true, halten: art === 'png' }), kleinB = art === 'png' ? null : await S.buehne.bild(128, { licht: true }); if (v !== 'haus') sicht(v);
+      if (art === 'png') { lade(gross, `${n}_beleuchtet.png`, 'image/png'); return; }
+      lade((await sende({ type: 'export3mf', params: S.p, thumbs: [gross, kleinB] })).bytes, n + '.3mf', 'model/3mf'); melde('Projektdatei geladen. In Bambu Studio mit „Projekt öffnen“ laden.');
+    } else if (art === 'stl') lade((await sende({ type: 'exportStl', params: S.p })).bytes, n + '_STL.zip', 'application/zip');
+    else lade(new TextEncoder().encode((await sende({ type: 'report', params: S.p })).text), n + '_Pruefbericht.txt', 'text/plain');
+  } catch (e) { melde('Die Datei konnte nicht erstellt werden: ' + e.message, true); } finally { $('busy').hidden = true; }
+}
+
+// ---------------------------------------------------------------------------
+// Verdrahtung
+// ---------------------------------------------------------------------------
+const alsZahl = (t) => { const v = parseFloat(String(t).replace(',', '.')); return Number.isFinite(v) ? v : null; };
+function verdrahte() {
+  $('ver').textContent = VERSION; const L = $('inhalt');
+  const m = location.hostname.match(/^([\w-]+)\.github\.io$/), teil = location.pathname.split('/')[1]; if (m && teil) $('hilfe').href = `https://github.com/${m[1]}/${teil}#readme`; else $('hilfe').hidden = true;
+  // Regler und Zahlenfelder
+  const setzeRegler = (el, v) => { if (v == null) return; if (el.dataset.o) { const k = el.dataset.o; handarbeit((A) => { if (A[S.wahl]) A[S.wahl][k] = v; }, { gruppe: 'o' + S.wahl + k }); } else { const k = el.dataset.k; aendere(() => setze(k, v), { gruppe: k }); } };
+  L.addEventListener('input', (e) => { const el = e.target.closest('.regler'); if (el && e.target.type === 'range') setzeRegler(el, +e.target.value); });
+  L.addEventListener('change', (e) => { const el = e.target.closest('.regler'); if (el && e.target.type === 'text') { const v = alsZahl(e.target.value); e.target.blur(); setzeRegler(el, v); zeigeAlles(); } else if (e.target.dataset.haken) aendere(() => setze(e.target.dataset.haken, e.target.checked)); else if (e.target.id === 'mitTuer') aendere(() => { S.p.seiten[S.seite].tuer = e.target.checked ? 0.5 : false; }); });
+  L.addEventListener('focusin', (e) => { if (e.target.matches('.wert input')) e.target.select(); });
+  L.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.wert input')) e.target.blur(); });
+  const uhr = new Map(); L.addEventListener('input', (e) => { const k = e.target.dataset.text; if (!k) return; clearTimeout(uhr.get(k)); uhr.set(k, setTimeout(() => aendere(() => setze(k, e.target.value), { gruppe: k }), 420)); });
+  L.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const z = b.closest('.zahlzeile'); if (z && b.dataset.d) { const k = z.dataset.z; aendere(() => setze(k, hole(k) + +b.dataset.d)); return; }
+    const w = b.closest('[data-wahl]'); if (w && b.dataset.v != null) { const k = w.dataset.wahl, alt = hole(k); aendere(() => { setze(k, typeof alt === 'number' ? +b.dataset.v : b.dataset.v); if (k === 'dach.form') delete S.p.dach.neigung; }); return; }
+    const c = b.closest('.karte[data-liste]'); if (c && b.classList.contains('weg')) { aendere(() => S.p[c.dataset.liste].splice(+c.dataset.i, 1)); return; }
+    if (b.id === 'oWeg') { const n = S.wahl; S.wahl = null; handarbeit((A) => A.splice(n, 1)); } else if (b.id === 'oKopie') { const n = S.wahl; handarbeit((A) => { const q = { ...A[n] }, W = S.plan.R[S.seite].len / S.plan.k; q.x = q.x + (q.b + 0.5) / W > 0.95 ? q.x - (q.b + 0.5) / W : q.x + (q.b + 0.5) / W; A.push(normOeffnung(q, S.p.haus.g)); S.wahl = A.length - 1; }); } else if (b.id === 'oAuto') { S.wahl = null; aendere(() => { const q = S.p.seiten[S.seite]; S.p.seiten[S.seite] = { auto: true, n: q.n, tuer: q.tuer ?? false }; }); } else if (b.closest('#oArt')) { const a = b.dataset.v; handarbeit((A) => { const d = OEFFNUNGEN[a], o = A[S.wahl], stehend = d.br === 0; A[S.wahl] = normOeffnung({ ...o, a, br: stehend ? 0 : o.br || d.br, h: stehend || o.h > 1.9 ? d.h : o.h, b: a === 'tor' || o.a === 'tor' || a === 'rund' ? d.b : o.b }, S.p.haus.g); }); } else if (b.closest('#oNeu')) neueOeffnung(b.dataset.v);
+  });
+  $('seite').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; S.seite = b.dataset.v; S.wahl = null; zeigeSeite(); werte($('seitenfeld')); if (S.sicht !== 'fassade') sicht('fassade'); else zeichneFassade(); });
+  $('vorlagen').addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (!b) return; S.wahl = null; const q = S.p; aendere(() => { S.p = ausVorlage(b.dataset.v, { text: q.text, hersteller: q.hersteller, charge: q.charge, druck: q.druck, licht: q.licht }); }, { sofort: true }); if (S.sicht !== 'haus') sicht('haus'); });
+  $('gaubeNeu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; aendere(() => { const quer = ['sattel', 'krueppel'].includes(S.p.dach.form) && S.p.dach.dreh % 2, s = quer ? 'l' : 'v', da = S.p.gauben.filter((g) => g.seite === s), x = [0.5, 0.25, 0.75, 0.12, 0.88].find((v) => !da.some((g) => Math.abs(g.x - v) < 0.2)) ?? 0.5; S.p.gauben.push({ art: b.dataset.v, seite: s, x, b: b.dataset.v === 'zwerch' ? 3.6 : 1.7 }); }); });
+  $('anbauNeu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.v; aendere(() => {
+    if (a === 'balkon') { // erste freie Seite, an der im Obergeschoss oder Giebel eine Wand steht
+      const P = S.plan, hoch = (q) => { const w = P.waende.find((x) => x.haupt && x.id === q); return w && P.zT + wandhoehe(w.oben, w.len / 2) > P.zF[1] + 2.2 * P.k; }, da = (q) => S.p.balkone.some((x) => x.seite === q);
+      S.p.balkone.push({ seite: ['v', 'h', 'r', 'l'].find((q) => !da(q) && hoch(q)) || ['v', 'h', 'r', 'l'].find((q) => !da(q)) || 'v', g: 1, x: 0.5, b: 3, t: 1.4 }); return;
+    }
+    const frei = ['r', 'l', 'h', 'v'].find((s) => !S.p.anbauten.some((q) => q.seite === s)) || 'r', M = { anbau: { b: 5, t: 3.5, h: 2.8, dach: 'flach', seite: frei }, garage: { b: 6, t: 3.2, h: 2.7, dach: 'flach', seite: frei, x: frei === 'r' ? 0.1 : 0.9 }, winter: { b: 4, t: 2.8, h: 2.6, dach: 'flach', seite: S.p.anbauten.some((q) => q.seite === 'h') ? frei : 'h' }, carport: { b: 5.5, t: 3.2, h: 2.4, dach: 'flach', seite: frei, x: frei === 'r' ? 0.1 : 0.9 }, quer: { b: 5, t: 3, h: 3, dach: 'sattel', seite: S.p.anbauten.some((q) => q.seite === 'v') ? 'h' : 'v', x: 0.25 } }[a]; S.p.anbauten.push({ art: a, x: 0.5, ...M }); }); if (S.sicht === 'platte') sicht('haus'); });
+  $('btnBaeume').addEventListener('click', () => aendere(() => { S.p.garten.wuerfel = 1 + (S.p.garten.wuerfel % 9998); if (S.p.garten.baeume === 'keine') S.p.garten.baeume = 'wenige'; }));
+  $('btnFenster').addEventListener('click', () => { aendere(() => { S.p.licht.wuerfel = 1 + (S.p.licht.wuerfel % 9998); S.p.licht.gardinen = true; }); if (!S.licht) licht(true); });
+  $('faecher').addEventListener('click', (e) => { const b = e.target.closest('.fach'); if (!b) return; S.farbe = S.farbe === b.dataset.k ? null : b.dataset.k; zeigeFarben(); });
+  $('palette').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const k = S.farbe; S.farbe = null; aendere(() => { S.p.farben[k] = b.dataset.id; }); });
+
+  // Ansicht
+  $('ansicht').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) sicht(b.dataset.v); });
+  $('btnMitte').addEventListener('click', () => S.buehne.einpassen()); $('btnZurueck').addEventListener('click', zurueck); $('btnLicht').addEventListener('click', () => licht(!S.licht)); $('btnOffen').addEventListener('click', () => offen(!S.offen));
+  new ResizeObserver(() => { if (S.sicht === 'fassade') zeichneFassade(); }).observe($('fassade').parentElement); verdrahteFassade();
+
+  // Dateien
+  $('btnLaden').addEventListener('click', () => datei('3mf')); $('dl3mf').addEventListener('click', () => datei('3mf')); $('dlStl').addEventListener('click', () => datei('stl')); $('dlRep').addEventListener('click', () => datei('txt')); $('dlBild').addEventListener('click', () => datei('png'));
+  $('btnSave').addEventListener('click', () => lade(new TextEncoder().encode(JSON.stringify({ generator: 'Hausgenerator', version: VERSION, projekt: S.p }, null, 2)), `${safeName(titel())}_Einstellungen.json`, 'application/json'));
+  $('fileLoad').addEventListener('change', async (e) => { const d = e.target.files[0]; if (!d) return; try { const o = JSON.parse(await d.text()); if (!(o.projekt || o).haus) throw new Error('kein Haus enthalten'); S.wahl = null; aendere(() => { S.p = normalize(o.projekt || o); }); melde('Einstellungen geladen.'); } catch (err) { melde('Diese Datei passt nicht: ' + err.message, true); } e.target.value = ''; });
+  $('btnLink').addEventListener('click', async () => { const url = `${location.origin}${location.pathname}#h=${zuLink(S.p)}`; try { await navigator.clipboard.writeText(url); melde('Link kopiert. Er enthält alle Einstellungen.'); } catch (e) { window.prompt('Link mit allen Einstellungen:', url); } });
+
+  // Schritte: auf dem Handy immer nur einer offen; beim Schritt Fassade zeigt die Bühne die Fassade
+  for (const d of document.querySelectorAll('.step')) d.addEventListener('toggle', () => {
+    if (!S.bereit) return;
+    if (d.id === 'st4') { if (d.open) sicht('fassade'); else if (S.sicht === 'fassade') sicht('haus'); }
+    if (!d.open || !klein()) return;
+    for (const o of document.querySelectorAll('.step[open]')) if (o !== d) o.open = false; setTimeout(() => d.firstElementChild.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+  });
+  S.adresse = new Adresssuche({ form: $('adressform'), feld: $('adresse'), ziel: $('treffer'), melde, nimm: (h, text) => { S.wahl = null; aendere(() => { const q = S.p; S.p = normalize({ ...q, ...h, seiten: h.seiten || { v: { auto: true, n: h.achsen.v, tuer: 0.5 }, r: { auto: true, n: h.achsen.r }, h: { auto: true, n: h.achsen.h }, l: { auto: true, n: h.achsen.l } }, gauben: [], balkone: [] }); if (text && !S.p.text.vorn) S.p.text.vorn = ''; }, { sofort: true }); if (S.sicht !== 'haus') sicht('haus'); } });
+}
+
+laden(); baueLeiste(); verdrahte();
+S.buehne = new Buehne($('three'));
+neuerWorker(); zeigeAlles(); rechne(0);
+window.__hg = S; // für Tests
+S.sicht3 = sicht; S.lichtAn = licht;
+setTimeout(() => { S.bereit = true; }, 300);

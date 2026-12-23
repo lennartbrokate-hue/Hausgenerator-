@@ -118,4 +118,4 @@ python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für di
 - Browser-Test 63, Handy-Test 50 Prüfungen, alles in Ordnung.
 - Projektdateien aller zehn Vorlagen mit dem Prüfer aus dem Generator 3D-Shop geprüft, 30 Testschnitte mit PrusaSlicer.
 
-**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht und die Bedienung auf vielen echten Handys. Die Adresssuche läuft im Test mit nachgebildeten Antworten, online hat Lennart sie am 23.12.2026 ausprobiert.
+**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht und echte Handys. Die Adresssuche läuft im Test mit nachgebildeten Antworten, online hat Lennart sie am 23.12.2026 ausprobiert.

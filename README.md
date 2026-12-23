@@ -4,7 +4,7 @@ Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S 
 
 <p><img src="bilder/haustypen.jpg" width="100%" alt="Die zehn Haustypen bei Licht: Einfamilienhaus, Friesenhaus, Fachwerkhaus, Stadtvilla, Stadthaus, Holzhaus, Bungalow, Flachdachhaus, Doppelhaushälfte und Pultdachhaus"></p>
 
-**Online:** https://lennartbrokate-hue.github.io/Hausgenerator-/ (immer der Stand von `main`, sobald GitHub Pages eingeschaltet ist). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
+**Online:** https://lennartbrokate-hue.github.io/Hausgenerator-/ (immer der Stand von `main`). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
 
 Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23). Geometriekern, Schrift, Prüfungen, STL und Bambu-Projektdatei stammen aus dem [Figurengenerator](https://github.com/lennartbrokate-hue/congenial-disco), der Abruf der 3D-Gebäude aus dem [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop).
 
@@ -118,4 +118,4 @@ python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für di
 - Browser-Test 63, Handy-Test 50 Prüfungen, alles in Ordnung.
 - Projektdateien aller zehn Vorlagen mit dem Prüfer aus dem Generator 3D-Shop geprüft, 30 Testschnitte mit PrusaSlicer.
 
-**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht, echte Handys und die Adresssuche mit den echten Diensten (im Test antworten Nachbildungen).
+**Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht und die Bedienung auf vielen echten Handys. Die Adresssuche läuft im Test mit nachgebildeten Antworten, online hat Lennart sie am 23.12.2026 ausprobiert.

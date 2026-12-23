@@ -16,8 +16,10 @@ export function gartenplan(P) {
   // Stufen vor Türen: gehören zum Haus
   for (const w of P.waende) for (const f of w.oeffnungen) {
     if (f.g !== 0 || (f.a !== 'tuer' && f.a !== 'terrasse') || f.v0 < 1) continue;
-    const zwei = f.a === 'tuer' && f.v0 > 3.4, t = 4;
-    stufen.push({ r: w.r, u0: f.u - f.b / 2 - 1.6, u1: f.u + f.b / 2 + 1.6, t, z: f.v0 - 0.2 }); if (zwei) stufen.push({ r: w.r, u0: f.u - f.b / 2 - 1.6, u1: f.u + f.b / 2 + 1.6, t: t + 3.4, z: (f.v0 - 0.2) / 2 });
+    const zwei = f.a === 'tuer' && f.v0 > 3.4, t = 4; let u0 = f.u - f.b / 2 - 1.6, u1 = f.u + f.b / 2 + 1.6;
+    // Pfosten eines Carports: Stufe daneben enden lassen; steht er mitten davor, bekommt sie ein Loch (bau.js)
+    for (const [x, y] of P.pfosten) { const dx = x - w.r.o[0], dy = y - w.r.o[1], pu = dx * w.r.u[0] + dy * w.r.u[1], pw = dx * w.r.n[0] + dy * w.r.n[1]; if (pw < 0 || pw > 10 || pu + 2.2 < u0 || pu - 2.2 > u1) continue; if (pu > f.u + f.b * 0.25) u1 = pu - 2.2; else if (pu < f.u - f.b * 0.25) u0 = pu + 2.2; }
+    stufen.push({ r: w.r, u0, u1, t, z: f.v0 - 0.2 }); if (zwei) stufen.push({ r: w.r, u0, u1, t: t + 3.4, z: (f.v0 - 0.2) / 2 });
   }
   const tuer = P.waende.flatMap((w) => w.oeffnungen.filter((f) => f.a === 'tuer' && f.g === 0).map((f) => ({ w, f })))[0];
   if (g.weg && tuer) { const b = Math.max(9, 1.3 * k) / 2, r = bisRand(tuer.w.r, tuer.f.u - b, tuer.f.u + b); if (frei(r)) wege.push({ art: 'weg', r }); }
@@ -31,7 +33,7 @@ export function gartenplan(P) {
     if (frei(r) && !wege.some((q) => q.art === 'terrasse' && schnitt(q.r, r))) wege.push({ art: 'terrasse', r });
   }
   // Balkontüren und Fensterflächen dürfen Bäume nicht verdecken
-  const hecken = [], hb = 2.8, hoch = Math.max(5.5, Math.min(9, 0.75 * k)), e = 0.9, sperre = [...dachflaechen, ...wege.map((w) => w.r), ...stufen.map((s) => spanne(s.r, s.u0 - 0.6, s.u1 + 0.6, 0, s.t + 0.6))];
+  const hecken = [], hb = 2.8, hoch = Math.max(5.5, Math.min(9, 0.75 * k)), e = 0.9, sperre = [...dachflaechen, ...P.balkone.map((q) => spanne(q.w.r, q.u - q.b / 2 - 0.8, q.u + q.b / 2 + 0.8, 0, q.t + 0.8)), ...wege.map((w) => w.r), ...stufen.map((s) => spanne(s.r, s.u0 - 0.6, s.u1 + 0.6, 0, s.t + 0.6))];
   if (g.hecke) {
     const linie = (x0, yy0, x1, yy1, hh) => { // Hecke in Stücken, Lücken an Wegen und zu nahen Dächern
       const quer = x1 - x0 > yy1 - yy0, von = quer ? x0 : yy0, bis = quer ? x1 : yy1; let a = null;

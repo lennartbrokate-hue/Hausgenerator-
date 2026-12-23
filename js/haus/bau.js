@@ -4,7 +4,7 @@
 // die es an seinen Platz am fertigen Haus bringt.
 import { DRUCK as D, HAUSFARBE, zufall } from '../params.js';
 import { rechteck, rechtecke, poly2, union2, diff2, offset2, prisma, quader, huelle, union3, diff3, lege, schiebe3, drehe3, istLeer, stuecke3, kasten3, ohneSplitter } from '../lib/geo.js';
-import { bauplan, ort, wandhoehe } from './plan.js';
+import { bauplan, ort, wandhoehe, pfosten } from './plan.js';
 import { gartenplan } from './garten.js';
 import { grundplatte } from './platte.js';
 import { fassade, wand3, eckstueck } from './fassade.js';
@@ -15,6 +15,16 @@ const matrix = (U, V, N, O) => [...U, 0, ...V, 0, ...N, 0, ...O, 1];
 /** Matrix aus Drehung (Vierteldrehungen um z) und Verschiebung. */
 const dreh4 = (n, O) => { const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][((n % 4) + 4) % 4]; return matrix([c, s, 0], [-s, c, 0], [0, 0, 1], O); };
 const mal = (A, B) => { const C = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let l = 0; l < 4; l++) C[j * 4 + i] += A[l * 4 + i] * B[j * 4 + l]; return C; };
+
+/** Die beiden Wände an der Ecke s (0 links, 1 rechts) der Wand w, je mit der Lage der Ecke auf ihr. */
+function eckwaende(P, w, s) {
+  const um = w.haupt ? { v: ['l', 'r'], r: ['v', 'h'], h: ['r', 'l'], l: ['h', 'v'] }[w.id][s] : `A${w.anbau.i}${s ? 'r' : 'l'}`, n = P.waende.find((q) => q.id === um);
+  return [[w, s ? w.len : 0], [n, s ? 0 : n.len]];
+}
+/** Liegt an der Ecke in dieser Höhe ein Dach oder Balkon an? */
+function anliegend(P, w0, s, z0, z1) {
+  return eckwaende(P, w0, s).some(([w, u]) => (w.frei || []).some((q) => { const us = q.map((c) => c[0]), vs = q.map((c) => c[1]); return u > Math.min(...us) - 0.5 && u < Math.max(...us) + 0.5 && z1 > Math.min(...vs) && z0 < Math.max(...vs); }));
+}
 
 /** Hauskörper: Wände mit Relief, Durchgänge, Federn fürs Dach und Stufen. Lage wie am fertigen Haus. */
 export function hauskoerper(P, G) {
@@ -28,7 +38,7 @@ export function hauskoerper(P, G) {
     // Vorder- und Rückwand gehen über die Ecken, die Seitenwände enden kurz davor; Anbauten greifen ins Haupthaus ein
     const e = 0.6, kurz = !an ? (w.id === 'l' || w.id === 'r' ? [e, e] : [0, 0]) : w.lage === 'a' ? [0, 0] : w.lage === 'l' ? [-e, e] : [e, -e];
     waende.push(wand3(f, w.r, kurz)); flaechen.push({ w, f });
-    if (!an ? w.id === 'v' || w.id === 'h' : w.lage === 'a') for (const [z0, z1, h, steht] of f.bander) for (const s of [0, 1]) { const c = ort(w.r, s ? w.len : 0, 0), q = s ? 1 : -1; dazu.push(eckstueck(c[0], c[1], w.r.u[0] * q + w.r.n[0], w.r.u[1] * q + w.r.n[1], z0, z1, h, steht)); }
+    if (!an ? w.id === 'v' || w.id === 'h' : w.lage === 'a') for (const [z0, z1, h, steht] of f.bander) for (const s of [0, 1]) { const c = ort(w.r, s ? w.len : 0, 0), q = s ? 1 : -1; if (anliegend(P, w, s, z0, z1)) continue; const zo = Math.min(z1, (an ? an.z : P.zT) + Math.min(...eckwaende(P, w, s).map(([x, u]) => wandhoehe(x.oben, Math.min(Math.max(u, 0.01), x.len - 0.01)))) - 0.05); if (zo > z0 + 0.6) dazu.push(eckstueck(c[0], c[1], w.r.u[0] * q + w.r.n[0], w.r.u[1] * q + w.r.n[1], z0, zo, h, steht)); }
   }
   // Pultdach: hohe Wand oben schräg abschneiden
   const dachL = (m) => schiebe3(drehe3(m, 0, 0, 90 * P.dach.dreh), 0, 0, P.zT);
@@ -48,6 +58,7 @@ export function hauskoerper(P, G) {
     const q = P.kabel, r = P.R[q.seite], h = D.kabel / 2; weg.push(lege(prisma(poly2([[[q.u - h, -9], [q.u + h, -9], [q.u + h, 3.2], [q.u, 3.2 + h], [q.u - h, 3.2]]]), -W - 2, 3), [r.u[0], r.u[1], 0], [0, 0, 1], [r.n[0], r.n[1], 0], [r.o[0], r.o[1], 0]));
   }
   let koerper = union3([...waende, ...dazu]); if (weg.length) koerper = diff3(koerper, union3(weg)); koerper = union3([koerper, ...fest]);
+  if (P.pfosten.length && G.stufen.length) koerper = diff3(koerper, prisma(rechtecke(P.pfosten.map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65])), P.boden - 1, Math.max(...G.stufen.map((q) => q.z)) + 0.5));
   return { koerper, flaechen, fehlt, nummerOk: nummer.ok };
 }
 
@@ -73,8 +84,8 @@ function balkon(q) {
   const b = q.b / 2, t = q.t, m = [quader(-b, -t, 0, b, -0.15, 2.0)], h = Math.max(8, q.hoch), ps = [], stab = 1.0, zo = 2 + h;
   for (const e of [-1, 1]) m.push(quader(e * (b - 4.5) - 1.95, -0.5, 0, e * (b - 4.5) + 1.95, W + 0.2, 1.7));
   const lauf = (x0, y0, x1, y1) => { const l = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round((l - 1.4) / 2.6)), qx = x1 !== x0; for (let i = 1; i < n; i++) { const s = i / n, x = x0 + (x1 - x0) * s, y = y0 + (y1 - y0) * s; ps.push(qx ? [x - stab / 2, y - 0.6, x + stab / 2, y + 0.6] : [x - 0.6, y - stab / 2, x + 0.6, y + stab / 2]); } };
-  const i = 0.75; lauf(-b + i, -t + i, b - i, -t + i); lauf(-b + i, -t + i, -b + i, -0.95); lauf(b - i, -t + i, b - i, -0.95);
-  const ring = diff2(rechteck(-b, -t, b, -0.2), rechteck(-b + 1.5, -t + 1.5, b - 1.5, 9)), pf = [[-b, -t, -b + 1.5, -t + 1.5], [b - 1.5, -t, b, -t + 1.5], [-b, -1.7, -b + 1.5, -0.2], [b - 1.5, -1.7, b, -0.2]];
+  const i = 0.75; lauf(-b + i, -t + i, b - i, -t + i); lauf(-b + i, -t + i, -b + i, -1.75); lauf(b - i, -t + i, b - i, -1.75); // hinten 1 mm Luft zu Läden und Gesims
+  const ring = diff2(rechteck(-b, -t, b, -1), rechteck(-b + 1.5, -t + 1.5, b - 1.5, 9)), pf = [[-b, -t, -b + 1.5, -t + 1.5], [b - 1.5, -t, b, -t + 1.5], [-b, -2.5, -b + 1.5, -1], [b - 1.5, -2.5, b, -1]];
   m.push(prisma(rechtecke(ps), 1.9, zo - 1), prisma(rechtecke(pf), 1.9, zo), prisma(ring, zo - 1.3, zo));
   return union3(m);
 }
@@ -86,7 +97,6 @@ function carport(A) {
   m.push(prisma(rechtecke(pf.map(([x, y]) => [x - 1.4, y - 1.4, x + 1.4, y + 1.4])), 1.9, h));
   return { m: union3(m), h };
 }
-export const pfosten = (b, t) => [[-b + 2.2, -t + 2.2], [b - 2.2, -t + 2.2], [-b + 2.2, t - 2.2], [b - 2.2, t - 2.2]];
 
 /** Alle Teile des Modells. Ergebnis: { P, G, teile, flaechen, hinweise }. */
 export function baue(p) {
@@ -138,7 +148,7 @@ export function baue(p) {
   // ---------------------------------------------------------------- Grundplatte mit Garten
   const B = grundplatte(P, G); if (B.fehlt.length) hin.push({ art: 'warn', text: `Diese Zeichen gibt es in der Schrift nicht: ${[...new Set(B.fehlt)].join(' ')}` });
   let platte = B.platte; const zU = -D.rasen - D.platte;
-  const loecher = P.carports.flatMap((A) => pfosten((A.x1 - A.x0) / 2, (A.y1 - A.y0) / 2).map(([x, y]) => [x + (A.x0 + A.x1) / 2, y + (A.y0 + A.y1) / 2])).map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65]);
+  const loecher = P.pfosten.map(([x, y]) => [x - 1.65, y - 1.65, x + 1.65, y + 1.65]);
   if (loecher.length) platte = diff3(platte, prisma(rechtecke(loecher), -D.rasen - 2.0, 1));
   const garten = loecher.length ? diff3(B.garten, prisma(rechtecke(loecher), -D.rasen - 1, 3)) : B.garten, mP = matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, zU]);
   dazu({ id: 'platte', gruppe: 'platte', name: 'Grundplatte', farbe: f.platte, m: schiebe3(platte, 0, 0, -zU), lage: mP, stuecke: 1 });

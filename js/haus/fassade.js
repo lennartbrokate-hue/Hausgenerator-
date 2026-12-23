@@ -25,8 +25,8 @@ export class Lagen {
     for (let i = a; i < stufen(bis); i++) (this.E[i] ||= []).push(i === a || steht ? S : inter2(S, schiebe2(S, 0, (i - a) * ST)));
   }
   /** Flächen je Stufe, streng ineinander geschachtelt (keine Hinterschneidung, keine zusammenfallenden Ränder). */
-  fertig(U, loch) {
-    if (!istLeer(loch)) { const g = offset2(loch, 0.45); this.E = this.E.map((L) => L.map((e) => offset2(offset2(diff2(e, g), -0.4), 0.4))); }
+  fertig(U, loch, glatt = leer2()) { // glatt: hier liegt ein anderes Teil an, nichts steht vor
+    if (!istLeer(loch) || !istLeer(glatt)) { const g = union2([offset2(loch, 0.45), glatt]); this.E = this.E.map((L) => L.map((e) => offset2(offset2(diff2(e, g), -0.4), 0.4))); }
     const tief = (L) => {
       const out = []; for (let i = L.length - 1; i >= 0; i--) out[i] = union2([...(L[i] || []), ...(out[i + 1] ? [out[i + 1]] : [])]);
       for (let i = 1; i < out.length; i++) { const v = out[i - 1]; out[i] = inter2(out[i], offset2(inter2(v, schiebe2(v, 0, -ST)), -EPS)); }
@@ -256,7 +256,7 @@ export function fassade(w, c) {
     }
   }
   const bander = []; if (zS > 1.3) bander.push([-D.rasen, zS, 0.4, true]); if (zoneU) bander.push([zoneU - 0.8, zoneU + 0.8, 0.4, false]);
-  return { U, ...L.fertig(U, loch), loch, fehlt, bander };
+  return { U, ...L.fertig(U, loch, union2((w.frei || []).map((q) => poly2([q])))), loch, fehlt, bander };
 }
 
 /**

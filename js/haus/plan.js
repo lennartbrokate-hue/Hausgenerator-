@@ -189,9 +189,19 @@ function baue(p, groesse, hin) {
   const hinweis = (text, art = 'info') => { if (!hin.some((h) => h.text === text)) hin.push({ art, text }); };
 
   // ------------------------------------------------------------------ Anbauten
-  const frei = (x0, y0, x1, y1) => !P.anbauten.concat(P.carports).some((z) => z.x0 < x1 - 0.5 && z.x1 > x0 + 0.5 && z.y0 < y1 - 0.5 && z.y1 > y0 + 0.5);
+  // Platz neben den schon gesetzten Anbauten, samt Dachüberständen (ue). Ein Querbau trägt sein Dach höher, dort zählt nur die Wand
+  const frei = (x0, y0, x1, y1, ue, quer = false) => !P.anbauten.concat(P.carports).some((z) => { const g = (quer === (z.art === 'quer') ? ue + z.ue : quer ? z.ue : ue) + 0.35; return z.x0 < x1 + g && z.x1 > x0 - g && z.y0 < y1 + g && z.y1 > y0 - g; });
+  // Lage längs der Wand: wie gewünscht oder ein kleines Stück daneben, wenn es dort am Nachbarn klemmt
+  const platz = (r, u, bb, tt, w0, ue, quer) => {
+    for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
+      const u0 = u + d; if (u0 < -1e-6 || u0 + bb > r.len + 1e-6) continue;
+      const c = ort(r, u0, w0), e = ort(r, u0 + bb, tt), x0 = Math.min(c[0], e[0]), x1 = Math.max(c[0], e[0]), y0 = Math.min(c[1], e[1]), y1 = Math.max(c[1], e[1]);
+      if (frei(x0, y0, x1, y1, ue, quer)) return { u0, u1: u0 + bb, x0, y0, x1, y1 };
+    }
+    return null;
+  };
   p.anbauten.forEach((q0, i) => {
-    let q = q0; const s = q.seite, r = R[s], traufe = zT - 0.8;
+    let q = q0; const s = q.seite, r = R[s], traufe = zT - 0.8 - (dach.typ === 'platte' ? dach.o * dach.t : 0); // tiefster Punkt des Hauptdachs
     if (q.art === 'quer') { // Querbau: gleiche Traufe, eigener Giebel, sein Dach geht ins Hauptdach über
       const ci = eigen(s), xSeite = ci % 2 === 1, name = `Querbau ${SEITEN[s].toLowerCase()}`;
       if (dach.typ === 'platte' || (xSeite && dach.enden[ci === 1 ? 1 : 0] !== 'walm')) { hinweis(`${name}: Er braucht eine Dachfläche über sich. Hier wird daraus ein einfacher Anbau.`); q = { ...q, art: 'anbau', dach: 'flach', h: Math.min(q.h, 3) }; } else {
@@ -200,29 +210,30 @@ function baue(p, groesse, hin) {
         if (hoch(pq) > dach.hf + 0.01) { hinweis(`${name}: zu breit für die Höhe des Dachs, er fehlt deshalb.`, 'warn'); return; }
         const d = dachplan({ form: 'sattel', neigung: pq, a: 30, b: bb / 2, ueber: dach.o, deckung: dach.deckung, enden: ['wand', 'giebel'], k }), t = Math.tan(pq * RAD), H1 = dach.H * Math.hypot(1, t); d.c0 = dach.c0; d.hf = hoch(pq); d.H = dach.H; d.aussen = [{ r0: bb / 2 + dach.o, z0: dach.c0, t }]; d.unten = [{ r0: bb / 2 + dach.o, z0: dach.c0 - H1, t }];
         const q40 = Math.tan(HANG * RAD); d.licht = t >= q40 ? d.unten.slice() : [{ r0: 0, z0: d.hf - H1, t: q40 }];
-        const c = ort(r, u0, 0), e = ort(r, u0 + bb, tt), x0 = Math.min(c[0], e[0]), x1 = Math.max(c[0], e[0]), y0 = Math.min(c[1], e[1]), y1 = Math.max(c[1], e[1]);
-        if (!frei(x0, y0, x1, y1)) { hinweis(`${name}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
-        P.anbauten.push({ art: 'quer', i, seite: s, u0, u1: u0 + bb, tief: tt, z: zT, x0, y0, x1, y1, form: 'quer', neig: pq, d }); P.gauben.push({ art: 'quer', i: 100 + i, seite: s, ci, name, tief, lin, lic, u: u0 + bb / 2, b: bb, z: 0, d, vor: tt }); return;
+        const X = platz(r, u0, bb, tt, 0, dach.o, true);
+        if (!X) { hinweis(`${name}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
+        P.anbauten.push({ art: 'quer', i, seite: s, ...X, tief: tt, z: zT, form: 'quer', neig: pq, d, ue: dach.o }); P.gauben.push({ art: 'quer', i: 100 + i, seite: s, ci, name, tief, lin, lic, u: X.u0 + bb / 2, b: bb, z: 0, d, vor: tt }); return;
       }
     }
     const carport = q.art === 'carport';
     let bb = Math.min(q.b * k, r.len), tt = q.t * k, hh = q.h * k + (carport ? 0 : 0);
     const bmin = carport ? 14 : 16; bb = Math.max(bmin, bb); tt = Math.max(carport ? 14 : 14, tt);
-    const u0 = klemm(q.x * r.len - bb / 2, 0, r.len - bb), u1 = u0 + bb;
     let form = carport ? 'flach' : q.dach, neig = form === 'sattel' ? 40 : form === 'pult' ? 14 : 0;
     // Der Anbau bleibt unter der Traufe des Haupthauses
-    const dachHoch = (f, ng) => (f === 'flach' ? 3.0 : f === 'pult' ? tt * Math.tan(ng * RAD) + 3.3 : (bb / 2 + 1.2) * Math.tan(ng * RAD) + 1.4);
+    const ueber = (f) => (carport ? 0 : f === 'flach' ? 1.0 : f === 'pult' ? 1.4 : Math.min(2.4, Math.max(1.2, dach.o || 1.2)));
+    const dachHoch = (f, ng) => (f === 'flach' ? 3.0 : f === 'pult' ? tt * Math.tan(ng * RAD) + 3.7 : dachplan({ form: 'sattel', neigung: ng, a: tt / 2, b: bb / 2, ueber: ueber(f), enden: ['wand', 'giebel'], deckung: p.dach.deckung, k }).hf + (p.dach.deckung === 'reet' ? 1.6 : 0.9));
     if (form === 'sattel' && hh + dachHoch(form, neig) > traufe) { while (neig > 24 && hh + dachHoch(form, neig) > traufe) neig -= 2; }
     if (form === 'pult' && hh + dachHoch(form, neig) > traufe) { while (neig > 6 && hh + dachHoch(form, neig) > traufe) neig -= 1; }
     if (hh + dachHoch(form, neig) > traufe) {
       const neu = traufe - dachHoch(form, neig);
       if (neu < 14 && form !== 'flach') { form = 'flach'; neig = 0; }
-      hh = Math.max(12, traufe - dachHoch(form, neig));
+      hh = traufe - dachHoch(form, neig);
+      if (hh < 9) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Dafür ist die Hauswand zu niedrig.`, 'warn'); return; }
       hinweis(`${ANBAUTEN[q.art]}: Höhe auf ${(hh / k).toFixed(1).replace('.', ',')} m begrenzt, damit das Dach unter die Traufe passt.`);
     }
-    const c = ort(r, u0, 0), e = ort(r, u1, tt), x0 = Math.min(c[0], e[0]), x1 = Math.max(c[0], e[0]), y0 = Math.min(c[1], e[1]), y1 = Math.max(c[1], e[1]);
-    if (!frei(x0, y0, x1, y1)) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
-    const A = { art: q.art, i, seite: s, u0, u1, tief: tt, z: hh, x0, y0, x1, y1, form, neig };
+    const ue = ueber(form), X = platz(r, klemm(q.x * r.len - bb / 2, 0, r.len - bb), bb, tt, carport ? 0.25 : 0, ue, false); // ein Carport steht mit etwas Luft vor der Wand
+    if (!X) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
+    const A = { art: q.art, i, seite: s, ...X, tief: tt, z: hh, form, neig, ue };
     (carport ? P.carports : P.anbauten).push(A);
   });
 
@@ -336,9 +347,9 @@ function baue(p, groesse, hin) {
     const T = Math.tan(A.neig * RAD), bb = A.u1 - A.u0;
     let ob = { l: [[0, 0], [A.tief, 0]], a: [[0, 0], [bb, 0]], r: [[0, 0], [A.tief, 0]] };
     if (A.form === 'quer') { const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
-    else if (A.form === 'pult') { A.d = { typ: 'platte', form: 'pult', p: A.neig, t: T, a: bb / 2, b: A.tief / 2, o: 1.4, dick: 3.0, hoch: A.tief * T, deckung: p.dach.deckung === 'reet' ? 'pfannen' : p.dach.deckung, wand: true }; ob.l = [[0, A.tief * T], [A.tief, 0]]; ob.r = [[0, 0], [A.tief, A.tief * T]]; }
-    else if (A.form === 'sattel') { A.d = dachplan({ form: 'sattel', neigung: A.neig, a: A.tief / 2, b: bb / 2, ueber: Math.min(2.4, Math.max(1.2, dach.o || 1.2)), enden: ['wand', 'giebel'], deckung: p.dach.deckung, k }); const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
-    else A.d = { typ: 'platte', form: 'flach', p: 0, t: 0, a: bb / 2, b: A.tief / 2, o: 1.0, dick: 3.0, hoch: 0, deckung: 'glatt', wand: true };
+    else if (A.form === 'pult') { A.d = { typ: 'platte', form: 'pult', p: A.neig, t: T, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: A.tief * T, deckung: p.dach.deckung === 'reet' ? 'pfannen' : p.dach.deckung, wand: true }; ob.l = [[0, A.tief * T], [A.tief, 0]]; ob.r = [[0, 0], [A.tief, A.tief * T]]; }
+    else if (A.form === 'sattel') { A.d = dachplan({ form: 'sattel', neigung: A.neig, a: A.tief / 2, b: bb / 2, ueber: A.ue, enden: ['wand', 'giebel'], deckung: p.dach.deckung, k }); const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
+    else A.d = { typ: 'platte', form: 'flach', p: 0, t: 0, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: 0, deckung: 'glatt', wand: true };
     A.winter = A.art === 'winter';
     for (const [id, r] of [['l', wl], ['a', wa], ['r', wr]]) {
       const O = ob[id], w = { id: `A${A.i}${id}`, r, len: r.len, oben: O, anbau: A, lage: id, umriss: [[0, P.boden], [r.len, P.boden], ...O.slice().reverse().map(([u, z]) => [u, A.z + z])], oeffnungen: [] };
@@ -350,15 +361,23 @@ function baue(p, groesse, hin) {
     const m = (A.u0 + A.u1) / 2, top = A.z - 1.6, br = Math.min(A.u1 - A.u0 - 2 * W - 2.8, 7 + 2 * Math.max(0, top - 6)), i0 = m - br / 2, i1 = m + br / 2, spitz = Math.min((br - 7) / 2, top - 6);
     if (br > 5) { const e = Math.max(0, spitz); (w.durchgang ||= []).push([[i0, P.boden + 3.4], [i1, P.boden + 3.4], [i1, top - e], [i1 - e, top], [i0 + e, top], [i0, top - e]]); }
     (w.maske ||= []).push([A.u0, A.u1, A.z + (A.form === 'flach' ? 3.2 : 0.2)]);
+    // Wo das Dach des Anbaus an der Hauswand liegt, bleibt sie glatt: kein Gesims, keine Fensterbank, kein Laden
+    const e = A.ue + 0.4, x0 = A.u0 - e, x1 = A.u1 + e, z = A.z - 0.3; A.oben = A.z + (A.d.typ === 'platte' ? A.d.hoch + 3.8 : A.d.hf + (A.d.deckung === 'reet' ? 1.7 : 1.0));
+    (w.frei ||= []).push(A.form === 'sattel' ? [[x0, z], [x1, z], [x1, z + A.d.c0 + 0.9], [m + 1.8, A.oben + 0.3], [m - 1.8, A.oben + 0.3], [x0, z + A.d.c0 + 0.9]] : [[x0, z + A.d.hoch - 0.4], [x1, z + A.d.hoch - 0.4], [x1, A.oben], [x0, A.oben]]);
   }
+  for (const A of P.carports) (P.waende.find((x) => x.id === A.seite).frei ||= []).push([[A.u0 - 0.4, A.z - 1.2], [A.u1 + 0.4, A.z - 1.2], [A.u1 + 0.4, A.z + 2.3], [A.u0 - 0.4, A.z + 2.3]]);
 
   // ------------------------------------------------------------------ Balkone
   p.balkone.forEach((q) => {
-    const s = q.seite, w = P.waende.find((x) => x.id === s), bb = klemm(q.b * k, 14, w.len - 6), u = klemm(q.x * w.len, bb / 2 + 3, w.len - bb / 2 - 3), z = zF[q.g], tt = Math.max(7, q.t * k);
+    const s = q.seite, w = P.waende.find((x) => x.id === s), z = zF[q.g], tt = Math.max(7, q.t * k); let bb = klemm(q.b * k, 14, w.len - 6); const u = klemm(q.x * w.len, bb / 2 + 3, w.len - bb / 2 - 3);
     if (z + 6 > zT + wandhoehe(w.oben, u) || (q.g >= H.g && !giebel[s] && dach.typ === 'kappe')) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: In dieser Höhe ist dort keine Wand.`, 'warn'); return; }
-    if (P.anbauten.some((A) => A.seite === s && u + bb / 2 > A.u0 - 1 && u - bb / 2 < A.u1 + 1 && A.z + 14 > z)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort steht ein Anbau.`, 'warn'); return; }
+    if (P.anbauten.concat(P.carports).some((A) => A.seite === s && u + bb / 2 > A.u0 - A.ue - 0.6 && u - bb / 2 < A.u1 + A.ue + 0.6 && (A.art === 'quer' ? Infinity : A.oben ?? A.z + 2.0) + 2.8 > z)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort steht ein Anbau oder Carport.`, 'warn'); return; }
     if (P.balkone.some((x) => x.seite === s && x.g === q.g && Math.abs(x.u - u) < (x.b + bb) / 2 + 1)) return;
-    P.balkone.push({ seite: s, g: q.g, u, b: bb, t: tt, z, w });
+    // das Geländer bleibt unter dem Dachüberstand, im Giebel wird der Balkon dafür notfalls schmaler
+    const oben = z - 0.4 + Math.max(8, 0.95 * k) + 0.6 + (dach.typ === 'platte' && eigen(s) === 0 ? dach.o * dach.t : 0), unterDach = (b2) => [-1, 1].every((e) => oben < zT + wandhoehe(w.oben, u + (e * b2) / 2));
+    while (bb > 14 && !unterDach(bb)) bb -= 1;
+    if (!unterDach(bb)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort ist er dem Dach im Weg.`, 'warn'); return; }
+    P.balkone.push({ seite: s, g: q.g, u, b: bb, t: tt, z, w }); (w.frei ||= []).push([[u - bb / 2 - 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 0.1], [u - bb / 2 - 0.4, z - 0.1]]);
   });
   for (const w of P.waende.filter((x) => x.haupt)) for (const q of P.balkone.filter((x) => x.seite === w.id)) (w.zapfen ||= []).push(...[-1, 1].map((e) => [q.u + e * (q.b / 2 - 4.5), q.z - 1.5]));
 
@@ -392,9 +411,13 @@ function baue(p, groesse, hin) {
   const rand = Math.max(p.garten.rand * k, dach.o + 3.5, 8), vorn = Math.max(rand, 10) + (p.text.vorn.trim() ? 9 : 0);
   P.kasten = kasten; P.rand = rand;
   P.platte = { x0: kasten[0] - rand, y0: kasten[1] - vorn, x1: kasten[2] + rand, y1: kasten[3] + rand, schrift: p.text.vorn.trim() ? 9 : 0 };
+  P.pfosten = P.carports.flatMap((A) => pfosten((A.x1 - A.x0) / 2, (A.y1 - A.y0) / 2).map(([x, y]) => [x + (A.x0 + A.x1) / 2, y + (A.y0 + A.y1) / 2]));
   P.wuerfel = zufall;
   return P;
 }
+
+/** Pfosten eines Carports mit den halben Maßen b × t, von der Mitte aus. */
+export const pfosten = (b, t) => [[-b + 2.6, -t + 2.6], [b - 2.6, -t + 2.6], [-b + 2.6, t - 2.6], [b - 2.6, t - 2.6]];
 
 /** Höhe der Wandoberkante (über der Traufe) an der Stelle u; oben = Punkte [u, z]. */
 export function wandhoehe(oben, u) {

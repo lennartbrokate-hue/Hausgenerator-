@@ -2,7 +2,7 @@
 
 Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeicher (Dokument 23) eintragen.
 
-## Zuerst (Stand 22.12.2026)
+## Zuerst (Stand 23.12.2026)
 
 1. **Probedruck und Helligkeit:** Einfamilienhaus mit 120 mm drucken (rund 10 h, 230 g) und mit LED-Teelicht im Dunkeln ansehen. Die Lithophanien waren so zu dunkel (Wissensspeicher 10). Reicht das Licht nicht, in `js/params.js` unter `DRUCK` die Wand dünner machen (`wand`, zuletzt geprüft mit 2,4 mm) oder ein helleres Licht nehmen. Für eine Lichterkette oder USB-LED gibt es in Schritt 7 den Kabelausgang. Die Helligkeit in der Vorschau ist ein Richtwert, keine Messung.
 2. **Passung:** 0,3 mm Luft am Kragen, 0,2 mm am Dach, Nut und Feder am Dachrand, Gaubenfenster in den Taschen (0,15 mm), Balkonzapfen. Beim Friesenhaus auch die 32 mm lange Brücke unter dem Krüppelwalm ansehen.

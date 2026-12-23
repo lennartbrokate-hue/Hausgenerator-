@@ -4,7 +4,7 @@ Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S 
 
 <p><img src="bilder/haustypen.jpg" width="100%" alt="Die zehn Haustypen bei Licht: Einfamilienhaus, Friesenhaus, Fachwerkhaus, Stadtvilla, Stadthaus, Holzhaus, Bungalow, Flachdachhaus, Doppelhaushälfte und Pultdachhaus"></p>
 
-**Online:** https://lennartbrokate-hue.github.io/hausgenerator-/ (immer der Stand von `main`, sobald GitHub Pages eingeschaltet ist). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
+**Online:** https://lennartbrokate-hue.github.io/Hausgenerator-/ (immer der Stand von `main`, sobald GitHub Pages eingeschaltet ist). Wird das Repository umbenannt, ändert sich die Adresse mit und die alte läuft ins Leere. Die Seite selbst läuft unter jedem Namen.
 
 Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23). Geometriekern, Schrift, Prüfungen, STL und Bambu-Projektdatei stammen aus dem [Figurengenerator](https://github.com/lennartbrokate-hue/congenial-disco), der Abruf der 3D-Gebäude aus dem [Generator 3D-Shop](https://github.com/fbw159/Generator_3D-Shop).
 
@@ -53,7 +53,7 @@ Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als L
 | Friesenhaus | 120 mm | 5 h 49 min | 3 h 04 min | 2 h 11 min | 11 h 04 min, 172 g |
 | Fachwerkhaus | 120 mm | 6 h 22 min | 3 h 31 min | 2 h 26 min | 12 h 19 min, 210 g |
 | Flachdachhaus | 120 mm | 3 h 47 min | 45 min | 3 h 07 min | 7 h 39 min, 224 g |
-| Stadthaus, drei Geschosse | 120 mm | 12 h 20 min | 4 h 53 min | 3 h 05 min | 20 h 17 min, 380 g |
+| Stadthaus, drei Geschosse | 120 mm | 12 h 20 min | 4 h 54 min | 3 h 05 min | 20 h 19 min, 381 g |
 
 Richtwerte aus 30 Testschnitten mit PrusaSlicer (Abweichung dort höchstens 12 %), noch nicht an echten Drucken geprüft. Klinker dauert am längsten, weil die Düse an jeder Fuge abbiegt.
 
@@ -110,6 +110,12 @@ python3 test/eichung.py                                            # Testschnitt
 python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für diese Seite und Schritt 1
 ```
 
-**Stand 23.12.2026, Version 1.0:** 700 von 700 Zufallshäusern ohne Fehler, Adresstest an 80 echten Wohnhäusern (First bei 75 höchstens 0,6 m daneben), Browser-Test mit 63 und Handy-Test mit 50 Prüfungen in Ordnung, Projektdateien aller zehn Vorlagen mit dem Prüfer des Stadtkarten-Generators geprüft, 30 Testschnitte mit PrusaSlicer. Die Passprobe findet noch Stellen, an denen Balkon, Carport oder Anbaudach ein anderes Teil berühren; das wird gerade behoben.
+**Stand 23.12.2026, Version 1.0:**
+
+- Zufallstest: 400 von 400 Häusern ohne Fehler (davor 700 von 700 mit dem Stand vom Vortag).
+- Passprobe im Rechner: 510 Häuser zusammengesetzt, kein Teil durchdringt ein anderes.
+- Adresstest: 225 Gebäude einer echten Kachel gelesen, First bei 75 von 80 Häusern in Wohnhausgröße höchstens 0,6 m daneben, 40 davon gebaut.
+- Browser-Test 63, Handy-Test 50 Prüfungen, alles in Ordnung.
+- Projektdateien aller zehn Vorlagen mit dem Prüfer aus dem Generator 3D-Shop geprüft, 30 Testschnitte mit PrusaSlicer.
 
 **Noch nicht geprüft:** Öffnen in Bambu Studio, ein echter Druck samt Helligkeit mit LED-Teelicht, echte Handys und die Adresssuche mit den echten Diensten (im Test antworten Nachbildungen).

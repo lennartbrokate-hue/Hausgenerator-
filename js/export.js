@@ -1,4 +1,5 @@
 // export.js – Richtwerte, Prüfung, Bambu-Studio-Projekt, STL-Dateien und Prüfbericht.
+import { LINIE } from './modell.js';
 import { zipSync } from './vendor.js';
 import { meshCheck, fixDegenerates, densityOf } from './lib/checks.js';
 import { writeSTL } from './lib/stl.js';
@@ -22,11 +23,11 @@ export const weissDruck = (schicht, rand) => ({
 export const DACHDRUCK = { layer_height: '0.2', wall_generator: 'arachne', seam_position: 'back' };
 
 // ---------------------------------------------------------------------------
-// Richtwerte: geeicht an 57 Testschnitten mit PrusaSlicer (test/eichung.py: zehn Haustypen, Häuser aus der Adresssuche und am
-// Hang). Abweichung dort höchstens 8 % beim Haus, 13 % beim Dach, 4 % bei der Platte. Echte Drucke stehen aus.
+// Richtwerte: geeicht an über 100 Testschnitten mit PrusaSlicer (test/eichung.py: zehn Haustypen, Häuser aus der Adresssuche und
+// am Hang). Abweichung der Zeit dort höchstens 11 % für ein ganzes Haus, 8 % bei den Wänden, 16 % beim Dach. Echte Drucke stehen aus.
 // ---------------------------------------------------------------------------
 const EICH = {
-  haus: { bahn: 0.00966, kante: 0.139, kurz: 0.127, klein: 0.032 }, // s je mm Bahn, s je mm senkrechter Reliefkante und Schicht, Zuschlag für kurze Kanten (Klinker), kleine weiße Teile: s je mm² Oberfläche und Schicht
+  haus: { bahn: 0.0062, kante: 0.122, kurz: 0.166, ecke: 0.63, hoehe: 2.94, klein: 0.032 }, // s je mm Bahn, je Schicht: s je senkrechter Reliefkante, Zuschlag für kurze Kanten (Klinker), s je Hausecke, s je Haus; kleine weiße Teile: s je mm² Oberfläche und Schicht
   dach: { huelle: 2.1, fuellung: 0.14, fluss: 10.27, schicht: 5.1, rau: 0.137 }, platte: { huelle: 1.15, fuellung: 0.39, fluss: 9.75, schicht: 5.5, rau: 0 },
   keil: { huelle: 1.15, fuellung: 0.12, fluss: 11.2, rau: 0 }, // Garten am Hang: dicker Keil, fast nur Füllmuster
 };
@@ -36,7 +37,7 @@ export function richtwerte(M) {
     let g = 0, s = 7 * 60, hoch = 0; const teile = pl.items.flatMap((it) => it.teile.map(T)), E = EICH[pl.art];
     for (const t of teile) {
       const f = M.filamente.find((x) => x.id === t.farbe), rho = densityOf(f.kind); hoch = Math.max(hoch, t.kasten[5]);
-      if (pl.art === 'haus') { g += (t.vol * rho * (t.haus ? 1 : 1.12)) / 1000; s += t.haus ? (t.vol / (0.42 * L)) * E.bahn + (t.kanten * E.kante + t.kurz * E.kurz) / L : (t.flaeche * E.klein) / L; continue; }
+      if (pl.art === 'haus') { g += (t.vol * rho * (t.haus ? 1 : 1.12)) / 1000; s += t.haus ? (t.vol / (0.42 * L)) * E.bahn + (t.kanten * E.kante + t.kurz * E.kurz + t.ecken * E.ecke + t.kasten[5] * E.hoehe) / L : (t.flaeche * E.klein) / L; continue; }
       const K = t.id === 'garten' && M.P.hang ? EICH.keil : E, huelle = Math.min(t.vol, t.flaeche * 0.5 * K.huelle), v = huelle + (t.vol - huelle) * K.fuellung; g += (v * rho) / 1000; s += v / K.fluss + (t.rau ? t.flaeche * K.rau : 0);
     }
     if (E.schicht) s += (hoch / 0.2) * E.schicht; if (pl.art === 'dach' && pl.slots.length > 1) s += 150; // Wechsel auf Schnee
@@ -53,7 +54,7 @@ export function pruefen(M, genau = false) {
     if (t.kasten[2] < -0.01 || (t.gruppe !== 'platte' && !t.auf && t.kasten[2] > 0.01)) out.push(`${t.name}: steht nicht auf der Druckplatte`);
     if (genau) { fixDegenerates(t.positions, t.indices); const c = meshCheck(t.positions, t.indices); if (c.openEdges || c.dupEdges) out.push(`${t.name}: Netz nicht geschlossen`); if (c.volume <= 0) out.push(`${t.name}: Flächen zeigen nach innen`); }
   }
-  for (const pl of M.platten) for (const it of pl.items) { const r = it.rect; if (r[0] < 4 || r[1] < 5 || r[2] > 252 || r[3] > 252) out.push(`${pl.name}: passt nicht auf das Druckbett`); if (r[0] < 18 && r[1] < 28) out.push(`${pl.name}: liegt in der gesperrten Ecke vorne links`); }
+  for (const pl of M.platten) for (const it of pl.items) { const r = it.rect; if (r[0] < 4 || r[1] < 5 || r[2] > 252 || r[3] > 252) out.push(`${pl.name}: passt nicht auf das Druckbett`); if (r[0] < 18 && r[1] < 28) out.push(`${pl.name}: liegt in der gesperrten Ecke vorne links`); if (r[2] > LINIE[0] && r[0] < LINIE[2] && r[1] < LINIE[3] - 0.01) out.push(`${pl.name}: liegt auf der Reinigungslinie`); }
   for (const t of M.teile) if (t.kasten[5] - t.kasten[2] > 245) out.push(`${t.name}: höher als der Druckraum`);
   return [...new Set(out)];
 }

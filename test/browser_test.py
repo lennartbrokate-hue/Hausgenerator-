@@ -172,8 +172,6 @@ with sync_playwright() as pw:
     for g in (2, 3): tippe(g)
     check(p.locator('.lageplan .dazu').count() == 2 and 'Garage' in p.inner_text('.plantext') and 'Diese 3 Gebäude' in p.inner_text('#hausNehmen'), 'Garage und Nachbarhaus dazugenommen'); p.screenshot(path=f'{OUT}/adresse_mehrere.png')
     p.click('#hausNehmen'); fertig(p); z = zustand(p); check([n['art'] for n in z['p']['neben']] == ['garage', 'haus'] and z['p']['neben'][1]['an'] != '' and not z['pr'] and p.evaluate('window.__hg.plan.neben.length') == 2, f'drei Gebäude übernommen, Nachbarhaus Wand an Wand ({z["p"]["neben"][1]["an"]})'); p.wait_for_timeout(300); p.screenshot(path=f'{OUT}/adresse_modell.png')
-    auf(p, 5)
-    if p.locator('#neben [data-kasten]').count(): p.locator('#neben [data-kasten]').first.click(); fertig(p); check('echt' not in zustand(p)['p']['neben'][1] and not zustand(p)['pr'], 'Nachbarhaus vereinfacht')
     auf(p, 1)
     tippe(2); check(p.locator('.lageplan .dazu').count() == 1, 'Garage wieder weggenommen'); haupt = p.evaluate("document.querySelector('.lageplan .haupt').dataset.g"); p.click('#hausWahl button[aria-pressed="false"]'); p.wait_for_timeout(150); check(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g") != haupt, 'anderes Haus als Haupthaus gewählt'); tippe(int(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g"))); check(p.evaluate("document.querySelector('.lageplan .haupt').dataset.g") == haupt and p.locator('.lageplan .dazu').count() == 0, 'Haupthaus abgewählt, das andere rückt nach')
     for ort, was, wort in (('viele', 'mehrere Treffer', 'Fichtenweg'), ('nichts', 'unbekannte Adresse', 'nicht zu finden'), ('leer', 'Neubau ohne 3D-Daten', 'kein amtliches 3D-Gebäude')):

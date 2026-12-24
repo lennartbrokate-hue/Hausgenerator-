@@ -42,10 +42,11 @@ export function gartenplan(P) {
   if (P.wagen && g.weg) { // endet die Einfahrt vor dem Auto oder ist sie schmaler, bekommt es einen eigenen Stellplatz
     const { T, b, l, Q } = P.wagen; if (!wege.some((w) => w.art === 'einfahrt' && Q.every(([x, y]) => punktAbstand(x, y, w.Q) < 0.01))) dazu('einfahrt', [-b / 2 - 1, -l / 2 - 1, b / 2 + 1, l / 2 + 1], T);
   }
+  const parkt = (Q) => !!P.hang && !!P.wagen && zuNah(P.wagen.Q, Q, 0.5); // am Hang liegt die Terrasse waagerecht, dort kann kein Auto schräg stehen
   if (g.terrasse) for (const w of P.waende.filter((q) => q.haupt)) for (const f of w.oeffnungen.filter((q) => q.a === 'terrasse' && q.g <= 0 && (!P.hang || (P.hang && q.v0 - vorDerWand(P, w.r, q.u, q.u, 3)[0] < 1.4 * k)))) {
-    const b = Math.max(f.b * 1.7, 3.6 * k) / 2, t = Math.max(11, Math.min(3 * k, P.rand - (g.grenze !== 'keine' ? 5 : 2))); if (w.echt) { const u0 = Math.max(1, f.u - b), u1 = Math.min(w.len - 1, f.u + b); let l = t; while (l > 6 && !frei(feld(w.r, u0, u1, 0.1, l + 1))) l -= 1; if (l > 6 && !wege.some((q) => zuNah(q.Q, feld(w.r, u0, u1, 0.1, l), 0))) { dazu('terrasse', [u0, -l, u1, 0], vorWand(w.r)); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); } continue; } const r = spanne(w.r, Math.max(1, f.u - b), Math.min(w.len - 1, f.u + b), 0, t);
+    const b = Math.max(f.b * 1.7, 3.6 * k) / 2, t = Math.max(11, Math.min(3 * k, P.rand - (g.grenze !== 'keine' ? 5 : 2))); if (w.echt) { const u0 = Math.max(1, f.u - b), u1 = Math.min(w.len - 1, f.u + b); let l = t; while (l > 6 && !frei(feld(w.r, u0, u1, 0.1, l + 1))) l -= 1; if (l > 6 && !wege.some((q) => zuNah(q.Q, feld(w.r, u0, u1, 0.1, l), 0)) && !parkt(feld(w.r, u0, u1, 0.1, l))) { dazu('terrasse', [u0, -l, u1, 0], vorWand(w.r)); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); } continue; } const r = spanne(w.r, Math.max(1, f.u - b), Math.min(w.len - 1, f.u + b), 0, t);
     r[0] = Math.max(r[0], G.x0 + 1.5); r[2] = Math.min(r[2], G.x1 - 1.5); r[1] = Math.max(r[1], y0 + 1.5); r[3] = Math.min(r[3], G.y1 - 1.5);
-    const Q = eckig(r); if (frei(Q) && !wege.some((q) => q.art === 'terrasse' && zuNah(q.Q, Q, 0))) { dazu('terrasse', r, OHNE); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); }
+    const Q = eckig(r); if (frei(Q) && !parkt(Q) && !wege.some((q) => q.art === 'terrasse' && zuNah(q.Q, Q, 0))) { dazu('terrasse', r, OHNE); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); }
   }
   // Balkontüren und Fensterflächen dürfen Bäume nicht verdecken
   const sperre = [...daecher, ...wege.map((w) => w.Q)]; if (P.wagen) sperre.push(P.wagen.Q);

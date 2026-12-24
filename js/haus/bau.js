@@ -49,11 +49,15 @@ function kettenlinien(P, ab) {
   return out.length > 1 ? [out] : [];
 }
 
+/** In einem schmalen Zwickel ist die Wand dicker als das Haus an dieser Stelle: Grundriss des Stücks, das hinten wieder herausragt. */
+function hinausragend(w, umriss) {
+  const rest = (a, b) => diff2(poly2([feld(w.r, a, b, -W - 0.1, -0.8)]), umriss); return rest(0.5, w.len - 0.5).area() < 0.3 ? null : rest(-3 * W, w.len + 3 * W);
+}
 /** Hauskörper: Wände mit Relief, Durchgänge, Federn fürs Dach und Stufen. Lage wie am fertigen Haus. */
 export function hauskoerper(P) {
   const { p, k } = P, waende = [], weg = [], dazu = [], flaechen = [], fehlt = [], nummer = { ok: !p.text.nummer.trim() };
   const ebenen = P.zF.slice(1, p.haus.g + 1), rnd = zufall(p.licht.wuerfel);
-  const mitTuer = P.waende.find((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer'));
+  const mitTuer = P.waende.find((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer')), umriss = P.echt ? union2(P.echt.teile.map((T) => poly2(T.ringe))) : null;
   for (const w of P.waende) {
     const an = w.anbau, c = { k, sockel: P.zF[0], grenze: an && an.art !== 'quer' ? null : P.zF[1], ebenen: an && an.art !== 'quer' ? [] : ebenen, unten: p.fassade.unten, oben: an && an.art !== 'quer' ? p.fassade.unten : p.fassade.oben, fenster: p.fassade.fenster, laeden: p.fassade.laeden && !an, nummer: w === mitTuer ? p.text.nummer : '', bilder: p.licht.gardinen, rnd };
     if (!an && p.haus.g === 1 && w.oben.every((q) => q[1] < 1)) c.oben = c.unten; // ohne Obergeschoss kein Wechsel des Materials
@@ -64,8 +68,8 @@ export function hauskoerper(P) {
     const f = fassade(w, c); fehlt.push(...f.fehlt); if (c.nummerOk) nummer.ok = true;
     // Vorder- und Rückwand gehen über die Ecken, die Seitenwände enden kurz davor; Anbauten greifen ins Haupthaus ein
     if (w.echt) { // beliebige Winkel: an den Nachbarwänden schräg abschneiden
-      let m = wand3(f, w.r, w.kurz); for (const q of w.schnitt) m = halb3(m, [q.n[0], q.n[1], 0], q.d); waende.push(m); flaechen.push({ w, f });
-      const q = w.ecken[1]; if (q.art === 'aussen') for (const [z0, z1, h, steht] of f.bander) { if (anliegend(P, w, 1, z0, z1)) continue; const zo = Math.min(z1, P.zT + Math.min(...eckwaende(P, w, 1).map(([x, u]) => wandhoehe(x.oben, Math.min(Math.max(u, 0.01), x.len - 0.01)))) - 0.05); if (zo > z0 + 0.6) dazu.push(eckband(q, w, z0, zo, h, steht)); }
+      let m = wand3(f, w.r, w.kurz); for (const q of w.schnitt) m = halb3(m, [q.n[0], q.n[1], 0], q.d); const zuviel = hinausragend(w, umriss); if (zuviel) m = diff3(m, prisma(zuviel, P.boden - 9, 999)); waende.push(m); flaechen.push({ w, f });
+      const q = w.ecken[1], innen = q.w && (w.segmente[w.segmente.length - 1].e.innen || q.w.segmente[0].e.innen); if (q.art === 'aussen' && !innen) for (const [z0, z1, h, steht] of f.bander) { if (anliegend(P, w, 1, z0, z1)) continue; const zo = Math.min(z1, P.zT + Math.min(...eckwaende(P, w, 1).map(([x, u]) => wandhoehe(x.oben, Math.min(Math.max(u, 0.01), x.len - 0.01)))) - 0.05); if (zo > z0 + 0.6) dazu.push(eckband(q, w, z0, zo, h, steht)); }
       continue;
     }
     const e = 0.6, kurz = !an ? (w.id === 'l' || w.id === 'r' ? [e, e] : [0, 0]) : w.lage === 'a' ? [0, 0] : w.lage === 'l' ? [-e, e] : [e, -e];
@@ -74,7 +78,7 @@ export function hauskoerper(P) {
   }
   const fest = [];
   if (P.echt) { const K = wandkronen(P); weg.push(...K.weg); fest.push(...K.fest); for (const w of P.waende) for (const [u, v] of w.zapfen || []) weg.push(lege(prisma(rechteck(u - 2.15, v - 1.05, u + 2.15, v + 1.05), -W - 0.9, 0.5), [w.r.u[0], w.r.u[1], 0], [0, 0, 1], [w.r.n[0], w.r.n[1], 0], [w.r.o[0], w.r.o[1], 0])); // Löcher für Zapfen auch durch eine Querwand dahinter
-    for (const q of P.pflock) if (q.z > P.boden + 1) dazu.push(prisma(poly2([q.Q]), P.boden, q.z)); for (const q of P.stege) dazu.push(prisma(poly2([q]), P.boden, P.boden + 1.6)); }
+    for (const q of P.pflock) if (q.z > P.boden + 1) dazu.push(prisma(inter2(poly2([q.Q]), umriss), P.boden, q.z)); for (const q of P.stege) dazu.push(prisma(poly2([q]), P.boden, P.boden + 1.6)); }
   // Pultdach: hohe Wand oben schräg abschneiden
   const dachL = (m) => schiebe3(drehe3(m, 0, 0, 90 * P.dach.dreh), 0, 0, P.zT);
   const inPlatte = (d, m) => { const L = plattenlage(d); return lege(m, L.U, L.V, L.N, L.O); };

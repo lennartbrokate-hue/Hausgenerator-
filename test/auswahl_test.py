@@ -1,0 +1,78 @@
+# Browser-Test: welches Gebäude gerade bearbeitet wird (Leiste, Antippen im Bild, eigene Einstellungen je Gebäude), beide
+# Fassungen je Gebäude und die Haustür zur Straße, auch wenn die Straßendienste langsam sind oder ausfallen.
+# Aufruf: python3 test/auswahl_test.py     (Bibliotheken aus node_modules, sonst NODE_MODULES=… setzen)
+import json, sys
+from seite import *
+from netz import dienste
+OUT = os.environ.get('OUT', os.path.join(ROOT, 'test', 'aus', 'auswahl')); os.makedirs(OUT, exist_ok=True)
+mist = []
+def check(ok, was):
+    print(('ok  ' if ok else 'XX  ') + was, flush=True)
+    if not ok: mist.append(was)
+P = lambda p: p.evaluate('window.__hg.p')
+nb = lambda p: p.evaluate('window.__hg.nb')
+heil = lambda p: not p.evaluate('window.__hg.erg.probleme') and not p.evaluate('window.__hg.fehler')
+def auf(p, i): p.evaluate(f"document.querySelectorAll('.step').forEach((d) => {{ d.open = d.id === 'st{i}'; }})"); p.wait_for_timeout(150)
+def klick(p, sel): p.click(sel); fertig(p)
+def setze(p, sel, wert): p.fill(sel, wert); p.press(sel, 'Enter'); fertig(p)
+# Bildpunkt eines Gebäudes in der 3D-Ansicht: Mitte der Dachfläche
+ORT = """(i) => { const S = window.__hg, P = S.plan, B = i < 0 ? P : P.nebenBau[i], T = i < 0 ? { x: 0, y: 0 } : P.neben.find((q) => q.nr === i).T, z = B.zT + (B.dach.hf || B.dach.hoch || 0) * 0.6, v = S.buehne.steuer.target.clone().set(T.x, T.y, z).project(S.buehne.kam), r = document.querySelector('#three canvas').getBoundingClientRect(); return [r.x + ((v.x + 1) / 2) * r.width, r.y + ((1 - v.y) / 2) * r.height]; }"""
+
+httpd, fehler, stand = serve(), [], {'ort': 'eins'}
+with sync_playwright() as pw:
+    br = browser(pw); ctx = br.new_context(viewport={'width': 1400, 'height': 900}); dienste(ctx, stand); p = oeffnen(ctx, fehler)
+    # Leiste: erst mit einem zweiten Gebäude zu sehen
+    check(not p.is_visible('#bauwahl'), 'nur ein Haus: keine Auswahl zu sehen'); auf(p, 5); klick(p, '#nebenNeu [data-v="haus"]'); klick(p, '#nebenNeu [data-v="garage"]')
+    check(p.is_visible('#bauwahl') and p.inner_text('#bauChips').split() == ['Dein', 'Haus', 'Haus', '2', 'Garage'] and nb(p) == 1 and p.inner_text('#st3 .wem') == 'Garage', 'Auswahl mit drei Gebäuden, das neue ist gewählt und steht an den Schritten')
+    p.click('#bauChips [data-bau="0"]'); p.wait_for_timeout(200); check(nb(p) == 0 and p.get_attribute('#bauChips [data-bau="0"]', 'aria-pressed') == 'true' and p.inner_text('#st2 .wem') == 'Haus 2', 'Haus 2 in der Leiste gewählt')
+    # Haus 2: Schornstein, Dach, Maße, Gauben, Fassade, Fenster, Anbauten gehören nur ihm
+    haupt = json.dumps({k: v for k, v in P(p).items() if k != 'neben'}, sort_keys=True); gleich = lambda: json.dumps({k: v for k, v in P(p).items() if k != 'neben'}, sort_keys=True) == haupt
+    auf(p, 3); klick(p, '[data-haken="schornstein.an"]'); z = P(p); check(not z['neben'][0]['schornstein']['an'] and z['schornstein']['an'] and p.evaluate('!window.__hg.plan.nebenBau[0].kamin && !!window.__hg.plan.kamin') and heil(p), 'Schornstein nur bei Haus 2 weg')
+    klick(p, '#dachform [data-v="walm"]'); check(P(p)['neben'][0]['dach']['form'] == 'walm' and gleich() and heil(p), 'Walmdach nur bei Haus 2')
+    klick(p, "#gaubeNeu [data-v='schlepp']"); klick(p, '#dachfensterNeu'); z = P(p)['neben'][0]; check(len(z['gauben']) == 1 and len(z['dachfenster']) == 1 and gleich() and heil(p) and p.evaluate("window.__hg.erg.teile.filter((t) => t.id.startsWith('fenster')).length") == 1, 'Gaube und Dachfenster auf Haus 2')
+    auf(p, 2); klick(p, '[data-z="haus.g"] button[data-d="1"]'); setze(p, '[data-k="haus.l"] input[type=text]', '7,5'); check(P(p)['neben'][0]['haus']['l'] == 7.5 and P(p)['neben'][0]['haus']['g'] == 2 and gleich() and heil(p), 'Maße von Haus 2')
+    auf(p, 4); p.wait_for_timeout(300); check(p.evaluate('window.__hg.sicht') == 'fassade' and p.is_checked('#fassadeWieHaus') and not p.is_visible('#matUnten'), 'Fassade von Haus 2 sieht aus wie dein Haus'); klick(p, '#fassadeWieHaus'); klick(p, '#matUnten [data-v="klinker"]'); check(P(p)['neben'][0]['fassade']['unten'] == 'klinker' and gleich() and heil(p), 'eigenes Material für Haus 2')
+    n0 = p.locator('#fassade .oe').count(); o = p.evaluate("(() => { const r = document.querySelector('#fassade .oe').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); p.mouse.click(*o); p.wait_for_timeout(200); p.click('#oWeg'); fertig(p); check(p.locator('#fassade .oe').count() == n0 - 1 and not P(p)['neben'][0]['seiten']['v']['auto'] and gleich() and heil(p), 'Fenster an Haus 2 gelöscht'); p.screenshot(path=f'{OUT}/fassade_haus2.png')
+    klick(p, '#fassadeWieHaus'); check('fassade' not in P(p)['neben'][0], 'wieder wie dein Haus')
+    auf(p, 5); klick(p, '#anbauNeu [data-v="winter"]'); klick(p, '#vordach [data-v="giebel"]'); z = P(p)['neben'][0]; check(len(z['anbauten']) == 1 and z['vordach'] == 'giebel' and gleich() and heil(p), 'Wintergarten und Vordach an Haus 2')
+    # Garage: nur, was es bei ihr gibt
+    p.click('#ansicht [data-v="haus"]'); p.click('#neben .karte[data-i="1"] [data-bau="1"]'); p.wait_for_timeout(500); check(nb(p) == 1 and p.evaluate("document.querySelector('#st2').open") and not p.is_visible('#amHaus'), 'Garage über ihre Karte in Schritt 5 gewählt, Schritt 2 geht auf')
+    auf(p, 2); check(not p.is_visible('[data-z="haus.g"]') and 'Höhe der Wände' in p.inner_text('#rGh'), 'Garage: Wandhöhe statt Geschosse'); setze(p, '[data-k="haus.gh"] input[type=text]', '3'); setze(p, '[data-k="haus.l"] input[type=text]', '5,6'); z = P(p)['neben'][1]; check(z['haus']['gh'] == 3 and z['haus']['l'] == 5.6 and gleich() and heil(p), 'Garage breiter und höher')
+    auf(p, 3); check(p.locator('#dachform .opt:visible').count() == 4 and not p.is_visible('#gaubeNeu') and not p.is_visible('#dachfensterNeu'), 'Garage: vier Dachformen, keine Gauben'); klick(p, '#dachform [data-v="sattel"]'); klick(p, '[data-haken="schornstein.an"]'); check(P(p)['neben'][1]['dach']['form'] == 'sattel' and p.evaluate('!!window.__hg.plan.nebenBau[1].kamin') and heil(p), 'Garage mit Satteldach und Schornstein'); klick(p, '[data-haken="schornstein.an"]'); check(p.evaluate('!window.__hg.plan.nebenBau[1].kamin') and heil(p), 'Schornstein der Garage wieder weg')
+    auf(p, 4); klick(p, '#seite [data-v="r"]'); klick(p, '#oNeu [data-v="fenster"]'); z = P(p)['neben'][1]; check(len(z['seiten']['r']['liste']) == 1 and any(o['a'] == 'tor' for o in z['seiten']['v']['liste']) and heil(p), 'Fenster in die Seitenwand der Garage, das Tor bleibt'); klick(p, '#oAuto'); check('seiten' not in P(p)['neben'][1], 'wieder nach Regel')
+    p.click('#ansicht [data-v="haus"]')
+    for art, stufen in (('carport', False), ('schuppen', True), ('haus', True), ('garage', True)): auf(p, 2); klick(p, f'#bauArt [data-v="{art}"]'); check(P(p)['neben'][1]['art'] == art and p.is_visible('#st3') == stufen and p.is_visible('#st4') == stufen and gleich() and heil(p), f'aus dem Gebäude wird: {art}')
+    auf(p, 2); klick(p, '#bauArt [data-v="carport"]'); p.click('#ansicht [data-v="fassade"]'); p.wait_for_timeout(150); check(p.evaluate('window.__hg.sicht') == 'haus' and 'Carport hat keine Fassade' in p.inner_text('#toast'), 'Carport: Hinweis statt leerer Fassade'); klick(p, '#bauArt [data-v="garage"]')
+    # Haustyp für ein Nachbarhaus
+    p.click('#bauChips [data-bau="0"]'); auf(p, 1); check(p.inner_text('#typWem') == 'für Haus 2', 'Haustyp gilt für Haus 2'); p.evaluate("document.querySelector('#vorlagen .opt[data-v=\"friesen\"]').click()"); fertig(p); z = P(p); check(z['neben'][0]['dach']['form'] == 'krueppel' and len(z['neben']) == 2 and gleich() and heil(p) and nb(p) == 0, 'aus Haus 2 wird ein Friesenhaus, alles andere bleibt'); p.screenshot(path=f'{OUT}/friesenhaus.png'); klick(p, '#btnZurueck'); check(P(p)['neben'][0]['dach']['form'] == 'walm', 'zurückgenommen'); p.click('#bauChips [data-bau="1"]')
+    # Im Bild antippen
+    p.wait_for_timeout(1200); p.click('#btnMitte'); p.wait_for_timeout(300)
+    for i in (0, -1, 1): x, y = p.evaluate(ORT, i); p.mouse.click(x, y); p.wait_for_timeout(300); check(nb(p) == (None if i < 0 else i) and 'Du bearbeitest jetzt' in p.inner_text('#toast'), f'im Bild angetippt: {p.inner_text("#toast")}')
+    p.screenshot(path=f'{OUT}/angetippt.png'); x, y = p.evaluate(ORT, 0); p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x + 40, y + 6, steps=5); p.mouse.up(); p.wait_for_timeout(300); check(nb(p) == 1, 'Ziehen dreht nur die Ansicht'); check(p.evaluate('!!window.__hg.buehne.marke'), 'Ring um das gewählte Gebäude')
+    p.click('#bauChips [data-bau="-1"]'); p.wait_for_timeout(200); check(nb(p) is None and not p.evaluate('!!window.__hg.buehne.marke') and not p.is_visible('#st2 .wem') and p.is_checked('[data-haken="schornstein.an"]'), 'zurück zu deinem Haus, dessen Schornstein steht noch'); auf(p, 3); klick(p, '[data-haken="schornstein.an"]'); check(not P(p)['schornstein']['an'] and not p.evaluate('window.__hg.plan.kamin') and heil(p), 'Schornstein an deinem Haus weg')
+    # Grundstück: antippen wählt, ziehen auch
+    auf(p, 5); p.evaluate("document.querySelector('#grundstueck').scrollIntoView({ block: 'center' })"); p.wait_for_timeout(200); r = p.evaluate("(() => { const r = document.querySelector('#grundstueck .nb[data-i=\"0\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); p.mouse.click(*r); p.wait_for_timeout(200); check(nb(p) == 0, 'Haus 2 auf dem Grundstück angetippt')
+    # Löschen und Zurücknehmen: Die Auswahl passt immer zu einem vorhandenen Gebäude
+    p.click('#bauChips [data-bau="1"]'); klick(p, '#neben .karte[data-i="0"] .weg'); check(nb(p) == 0 and P(p)['neben'][0]['art'] == 'garage', 'Haus 2 gelöscht, die Garage bleibt gewählt'); klick(p, '#neben .weg'); check(nb(p) is None and not p.is_visible('#bauwahl'), 'letztes Gebäude gelöscht, die Leiste verschwindet'); klick(p, '#btnZurueck'); klick(p, '#btnZurueck'); check(len(P(p)['neben']) == 2 and p.is_visible('#bauwahl') and heil(p), 'beides zurückgenommen')
+    p.reload(); fertig(p); check(nb(p) is None and p.is_visible('#bauwahl') and P(p)['neben'][0]['dach']['form'] == 'walm', 'nach dem Neuladen ist dein Haus gewählt'); check(not fehler, f'keine Fehler in der Konsole {fehler[:3] if fehler else ""}')
+
+    # Haus aus der Adresse mit Nachbarn: Fassung je Gebäude, Einstellungen bleiben beim Wechsel stehen
+    tippe = lambda g: (p.evaluate("(g) => document.querySelector(`.lageplan .g[data-g='${g}']`).dispatchEvent(new MouseEvent('click', { bubbles: true }))", g), p.wait_for_timeout(120))
+    def suche(warte='.lageplan'): auf(p, 1); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.click('#btnSuche'); p.wait_for_selector(warte, timeout=30000)
+    suche(); p.wait_for_function("document.querySelector('.plantext').innerText.includes('eben')", timeout=30000)
+    for g in (2, 3, 11): tippe(g)
+    check(p.locator('.lageplan .nr').all_text_contents() == ['1', '2', '3'] and p.locator('#hausWahl button').count() == 3, 'drei Häuser im Lageplan nummeriert'); p.screenshot(path=f'{OUT}/plan.png')
+    klick(p, '#hausNehmen'); z = P(p); check(p.evaluate('window.__hg.adresse.vorn') == 2 and [n['art'] for n in z['neben']] == ['garage', 'haus', 'haus'] and heil(p), 'vier Gebäude übernommen, vorn ist der Fichtenweg')
+    tuer = p.evaluate("[window.__hg.plan, ...window.__hg.plan.nebenBau].map((B) => (B.waende.find((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'tuer')) || {}).seite)"); check(tuer == ['v', None, 'v', 'v'] and all(abs(n['w']) < 1 for n in z['neben'][1:]), f'Haustüren aller drei Häuser zur Straße {tuer}'); p.screenshot(path=f'{OUT}/reihe.png')
+    p.click('#bauChips [data-bau="2"]'); auf(p, 3); klick(p, '[data-haken="schornstein.an"]'); alt = P(p)['neben'][2]; klick(p, '#fassungWahl [data-v="einfach"]'); n = P(p)['neben'][2]; check('echt' not in n['haus'] and not n['schornstein']['an'] and 'echt' in P(p)['neben'][1]['haus'] and heil(p), 'Haus 3 vereinfacht, die anderen bleiben'); klick(p, '#dachform [data-v="sattel"]'); klick(p, '#fassungWahl [data-v="echt"]'); n = P(p)['neben'][2]; check(n['haus'] == alt['haus'] and n['fassung']['dach']['form'] == 'sattel' and abs(n['x'] - alt['x']) < 0.02 and heil(p), 'Haus 3 wieder wie in echt, das Satteldach wartet in der anderen Fassung')
+    p.click('#bauChips [data-bau="-1"]'); vor = P(p)['neben']; klick(p, '#fassungWahl [data-v="einfach"]'); z = P(p); check('echt' not in z['haus'] and [n['nr'] for n in z['neben']] == [n['nr'] for n in vor] and not z['neben'][2]['schornstein']['an'] and heil(p), 'dein Haus vereinfacht, die Nachbarn behalten ihre Einstellungen'); klick(p, '#fassungWahl [data-v="echt"]'); z = P(p); check(all(abs(a['x'] - b['x']) < 0.03 and abs(a['y'] - b['y']) < 0.03 and a['haus'] == b['haus'] for a, b in zip(vor, z['neben'])) and heil(p), 'und zurück: jedes Gebäude steht wieder an seinem Platz')
+    vorher = json.dumps(P(p), sort_keys=True); p.reload(); fertig(p); check(json.dumps(P(p), sort_keys=True) == vorher, 'Stand mit allen Fassungen bleibt nach dem Neuladen'); check(not fehler, f'keine Fehler in der Konsole {fehler[:3] if fehler else ""}')
+
+    # Haustür zur Straße, auch wenn die Straßendienste ausfallen oder trödeln
+    stand['aus'] = {'strassen'}; stand['n'] = {}; suche(); p.wait_for_function('window.__hg.adresse.wege !== undefined', timeout=30000); check(p.evaluate('window.__hg.adresse.wege && window.__hg.adresse.vorn') == 2 and stand['n'].get('eigene') == 1, f'beide Straßenserver gestört: Die eigene Straße kommt aus der Adresssuche, vorn stimmt {stand["n"]}')
+    stand['aus'] = {'strassen', 'eigene'}; suche(); p.wait_for_function("document.querySelector('.plantext') && document.querySelector('.plantext').innerText.includes('Die Straßen sind gerade nicht zu laden')", timeout=30000); check(True, 'gar keine Straßen: Hinweis, den Pfeil selbst anzutippen'); p.screenshot(path=f'{OUT}/ohne_strassen.png'); p.evaluate("document.querySelector('.lageplan .p[data-s=\"2\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))"); check('Straßen sind gerade nicht' not in p.inner_text('.plantext') and p.evaluate('window.__hg.adresse.vorn') == 2, 'nach dem Antippen ist der Hinweis weg')
+    stand['aus'] = set(); stand['spaet'] = {'strassen', 'eigene'}; stand['wartet'] = []; suche(); check('Straßen werden geladen' in p.inner_text('.plantext'), 'Straßen lassen auf sich warten'); s0 = p.evaluate('window.__hg.adresse.vorn'); alt = json.dumps(P(p), sort_keys=True); p.click('#hausNehmen'); p.wait_for_timeout(500); check('Einen Moment' in p.inner_text('#hausNehmen') and json.dumps(P(p), sort_keys=True) == alt, 'Übernehmen wartet auf die Straße')
+    r, k = stand['wartet'][0]; r.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=k['body']); p.wait_for_function(f'JSON.stringify(window.__hg.p.quelle).includes("GeoBasis") && window.__hg.adresse.wartet === 0', timeout=20000); fertig(p); check(s0 != 2 and p.evaluate('window.__hg.adresse.vorn') == 2 and p.evaluate("window.__hg.plan.waende.some((w) => w.seite === 'v' && w.oeffnungen.some((o) => o.a === 'tuer'))") and heil(p), f'Straße da: vorn dreht sich von Seite {s0} zur Straße, dann wird übernommen')
+    stand['wartet'] = []; suche(); p.click('#hausNehmen'); p.wait_for_function('window.__hg.adresse.wartet === 0', timeout=20000); fertig(p); check('Haustür auf der richtigen Seite' in p.inner_text('#toast') and heil(p), 'keine Antwort: nach neun Sekunden trotzdem übernommen, mit Hinweis')
+    stand['spaet'] = set(); [r.abort() for r, _ in stand['wartet']]; p.wait_for_timeout(300); br.close()
+print('\n' + (f'{len(mist)} Punkte offen: {mist}' if mist else 'alles in Ordnung')); sys.exit(1 if mist else 0)

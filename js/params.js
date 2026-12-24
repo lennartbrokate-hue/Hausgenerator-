@@ -2,7 +2,7 @@
 // Ohne Geometriekern, damit Oberfläche, Rechenprozess und Tests dieselben Angaben nutzen.
 // Alle Hausmaße in Metern, alle Druckmaße in Millimetern.
 
-export const VERSION = '1.2';
+export const VERSION = '1.3';
 
 /** Druckwerte (mm) – fest hinterlegt; nach dem ersten Probedruck hier anpassen. */
 export const DRUCK = {
@@ -87,7 +87,7 @@ export const DEFAULTS = {
   anbauten: [], // { art, seite, x (0…1), b, t, h, dach }
   balkone: [], // { seite, g, x (0…1), b, t }
   vordach: 'kein', // über den Haustüren
-  neben: [], // freistehende Gebäude, siehe normNeben; x, y = Mitte in m, vom Haupthaus aus (rechts, hinten), w = Drehung in Grad
+  neben: [], // freistehende Gebäude mit denselben Angaben wie das Haupthaus, siehe normNeben; x, y = Mitte in m, vom Haupthaus aus (rechts, hinten), w = Drehung in Grad
   winter: { schnee: false, fenster: false, kette: false },
   garten: { ...G0 },
   licht: { teelicht: true, kabel: false, gardinen: true, wuerfel: 3 },
@@ -187,15 +187,43 @@ const liste = (v, n, fn) => (Array.isArray(v) ? v.filter((x) => x && typeof x ==
 function normAnbau(a, g) {
   const e = a.art === 'erker'; return { art: wahl(a.art, ANBAUTEN, 'anbau'), seite: wahl(a.seite, SEITEN, 'r'), x: rund(zahl(a.x, 0, 1, 0.5), 3), b: rund(zahl(a.b, 2, 14, 4)), t: rund(zahl(a.t, e ? 0.7 : 1.8, e ? 2.2 : 10, e ? 1.1 : 3)), h: rund(zahl(a.h, 2.2, 8, 2.7)), dach: wahl(a.dach, ANBAUDACH, 'flach'), ...(e ? { g: ganz(a.g, 0, g - 1, 0) } : {}) };
 }
+const normGauben = (v) => liste(v, MAX_GAUBEN, (g) => ({ art: wahl(g.art, GAUBEN, 'schlepp'), seite: wahl(g.seite, SEITEN, 'v'), x: rund(zahl(g.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(g.b, 1, 6, 1.7)) }));
+const normDachfenster = (v) => liste(v, MAX_DACHFENSTER, (f) => ({ seite: wahl(f.seite, SEITEN, 'v'), x: rund(zahl(f.x, 0.03, 0.97, 0.5), 3), y: rund(zahl(f.y, 0, 1, 0.45), 3), b: rund(zahl(f.b, 0.5, 2.4, 1)), h: rund(zahl(f.h, 0.7, 2.4, 1.4)) }));
+const normSchornstein = (C, D) => ({ an: C.an == null ? D.an : !!C.an, x: rund(zahl(C.x, 0.05, 0.95, D.x), 3), y: rund(zahl(C.y, 0.1, 0.9, D.y), 3) });
+const normFassade = (F) => ({ unten: wahl(F.unten, FASSADEN, 'putz'), oben: wahl(F.oben, FASSADEN, 'putz'), laeden: !!F.laeden, fenster: wahl(F.fenster, FENSTERARTEN, 'kreuz') });
+const normBalkone = (v, g) => liste(v, MAX_BALKONE, (b) => ({ seite: wahl(b.seite, SEITEN, 'v'), g: ganz(b.g, 1, g, 1), x: rund(zahl(b.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(b.b, 1.4, 8, 3)), t: rund(zahl(b.t, 0.8, 2.4, 1.4)) }));
+/** Fenster und Türen je Seite; D: was gilt, wenn zu einer Seite nichts angegeben ist. */
+function normSeiten(S, D, haus) {
+  const out = {}; for (const s of SEITENFOLGE) {
+    const e = S[s] || {}, d = D[s];
+    out[s] = { auto: e.auto !== false, n: ganz(e.n, 0, 8, d.n), tuer: e.tuer == null || e.tuer === false ? (S[s] ? null : d.tuer ?? null) : rund(zahl(e.tuer, 0.05, 0.95, 0.5), 3) };
+    if (!out[s].auto) out[s].liste = liste(e.liste, MAX_OEFFNUNGEN, (o) => normOeffnung(o, haus.echt ? 6 : haus.g));
+  } return out;
+}
 const seitenliste = (v) => (typeof v === 'string' ? [...new Set(v)].filter((s) => SEITENFOLGE.includes(s)).join('') : '');
-/** Freistehendes Gebäude. Kleine (Garage, Schuppen, Carport) mit Wandhöhe h, Häuser mit Geschossen wie das Haupthaus. an: Seite, an der es Wand an Wand mit dem Haupthaus steht. */
 export const NEBENMASSE = { garage: { l: 3.2, b: 6, h: 2.6 }, schuppen: { l: 3, b: 2.4, h: 2.2 }, carport: { l: 3.2, b: 5.5, h: 2.4 }, haus: { l: 9, b: 9, h: 2.8 } };
+/**
+ * Freistehendes Gebäude: art und Lage, dazu dieselben Angaben wie beim Haupthaus (haus, dach, gauben …). Garage, Schuppen und
+ * Carport haben ein Geschoss, haus.gh ist ihre Wandhöhe. an: Seite, an der es Wand an Wand mit dem Haupthaus steht. fassade
+ * fehlt, solange es so aussieht wie das Haupthaus; seiten fehlt bei kleinen Gebäuden, solange Tor, Tür und Fenster nach Regel
+ * sitzen. nr: Nummer aus der Adresssuche, daran findet sich ein Gebäude in der anderen Fassung wieder. Die Adresssuche und
+ * Dateien bis Version 1.2 geben die Maße ohne haus an, die Wandhöhe als h und die Fenster je Geschoss als n.
+ */
 export function normNeben(n0) {
-  const n = n0 || {}, art = wahl(n.art, NEBEN, 'garage'), M = NEBENMASSE[art], kl = art !== 'haus', A = n.n || {};
-  const o = { art, l: rund(zahl(n.l, 1.8, 24, M.l)), b: rund(zahl(n.b, 1.8, 24, M.b)), x: rund(zahl(n.x, -60, 60, 9)), y: rund(zahl(n.y, -60, 60, 0)), w: rund(zahl(n.w, -180, 180, 0), 1), an: kl ? '' : wahl(n.an, SEITEN, ''), brand: seitenliste(n.brand), dach: normDach(n.dach || {}, { form: kl ? 'flach' : 'sattel', ueber: kl ? 0.1 : 0.4, deckung: 'pfannen' }) };
-  const echt = art === 'carport' ? null : normEcht(n.echt); if (echt) Object.assign(o, { echt, l: rund(zahl(n.l, 1.8, 45, M.l)), b: rund(zahl(n.b, 1.8, 45, M.b)) });
-  if (kl) return { ...o, h: rund(zahl(n.h, 1.9, 6, M.h)) };
-  return { ...o, g: ganz(n.g, 1, 4, 1), gh: rund(zahl(n.gh, 2.3, 4, 2.8)), sh: rund(zahl(n.sh, 0, 1.5, 0.3)), ks: rund(zahl(n.ks, 0, 2, 0.5)), n: Object.fromEntries(SEITENFOLGE.map((s) => [s, ganz(A[s], 0, 8, s === 'v' || s === 'h' ? 3 : 2)])), tuer: n.tuer === '' ? '' : wahl(n.tuer, SEITEN, 'v'), anbauten: liste(n.anbauten, MAX_ANBAUTEN, (a) => normAnbau(a, 1)) };
+  const n = n0 || {}, art = wahl(n.art, NEBEN, 'garage'), kl = art !== 'haus', M = NEBENMASSE[art], H = n.haus || { ...n, gh: kl ? n.h : n.gh }, echt = art === 'carport' ? null : normEcht(H.echt), gross = echt ? 45 : 24, an = kl ? '' : wahl(n.an, SEITEN, '');
+  const haus = { l: rund(zahl(H.l, 1.8, gross, M.l)), b: rund(zahl(H.b, 1.8, gross, M.b)), ...(kl ? { g: 1, gh: rund(zahl(H.gh, 1.9, 6, M.h)), sh: 0, ks: 0 } : { g: ganz(H.g, 1, 4, 1), gh: rund(zahl(H.gh, 2.3, 4, 2.8)), sh: rund(zahl(H.sh, 0, 1.5, 0.3)), ks: rund(zahl(H.ks, 0, 2, 0.5)) }), brand: seitenliste(H.brand), ...(echt ? { echt } : {}) };
+  const A = n.n || {}, tuer = n.tuer === '' ? '' : wahl(n.tuer, SEITEN, 'v'), D = Object.fromEntries(SEITENFOLGE.map((s) => [s, { n: ganz(A[s], 0, 8, s === 'v' || s === 'h' ? 3 : 2), tuer: s === tuer ? 0.5 : null }]));
+  return {
+    art, ...(Number.isInteger(n.nr) && n.nr >= 0 && n.nr < 1000 ? { nr: n.nr } : {}), x: rund(zahl(n.x, -60, 60, 9)), y: rund(zahl(n.y, -60, 60, 0)), w: rund(zahl(n.w, -180, 180, 0), 1), an, haus,
+    dach: normDach(n.dach || {}, { form: kl ? 'flach' : 'sattel', ueber: kl ? 0.1 : 0.4, deckung: 'pfannen' }), gauben: kl ? [] : normGauben(n.gauben), dachfenster: kl ? [] : normDachfenster(n.dachfenster),
+    schornstein: normSchornstein(n.schornstein || {}, { an: !kl, x: { l: 0.74, r: 0.26 }[an] || 0.5, y: 0.5 }), ...(n.fassade ? { fassade: normFassade(n.fassade) } : {}), ...(!kl || n.seiten ? { seiten: normSeiten(n.seiten || {}, D, haus) } : {}),
+    anbauten: kl ? [] : liste(n.anbauten, MAX_ANBAUTEN, (a) => normAnbau(a, haus.g)), balkone: kl ? [] : normBalkone(n.balkone, haus.g), vordach: kl ? 'kein' : wahl(n.vordach, VORDACH, 'kein'),
+    ...normNebenfassung(n.fassung, art),
+  };
+}
+/** Zweite Fassung eines Nebengebäudes (wie in echt oder aus dem Baukasten). dx, dy: So weit rückt seine Mitte beim Wechsel. */
+function normNebenfassung(f, art) {
+  if (!f || typeof f !== 'object' || art === 'carport') return {}; const q = normNeben({ ...f, art, fassung: null }); return { fassung: { dx: rund(zahl(f.dx, -20, 20, 0)), dy: rund(zahl(f.dy, -20, 20, 0)), an: q.an, haus: q.haus, dach: q.dach, anbauten: q.anbauten } };
 }
 
 /** Grundriss und Dachflächen aus der Adresssuche (Netz wie in haus/dachflaechen.js, Meter). nb: Wände von Nachbarhäusern [x0, y0, x1, y1, Höhe am Anfang, Höhe am Ende], hang: Steigung des Geländes, für die die Höhen gelten. Stimmt etwas nicht, entfällt alles. */
@@ -212,21 +240,15 @@ export function normalize(p0) {
   // Seitenverhältnis begrenzen, damit das Teelicht noch hineinpasst
   if (echt) haus.echt = echt; else { if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3); }
   const dach = normDach(R, D.dach), W = q.winter || {};
-  const seiten = {};
-  for (const s of SEITENFOLGE) {
-    const e = S[s] || {}, d = D.seiten[s];
-    seiten[s] = { auto: e.auto !== false, n: ganz(e.n, 0, 8, d.n), tuer: e.tuer == null || e.tuer === false ? (S[s] ? null : d.tuer ?? null) : rund(zahl(e.tuer, 0.05, 0.95, 0.5), 3) };
-    if (!seiten[s].auto) seiten[s].liste = liste(e.liste, MAX_OEFFNUNGEN, (o) => normOeffnung(o, haus.echt ? 6 : haus.g));
-  }
   return {
     groesse: Math.round(zahl(q.groesse, 80, 180, D.groesse)), haus, dach,
-    gauben: liste(q.gauben, MAX_GAUBEN, (g) => ({ art: wahl(g.art, GAUBEN, 'schlepp'), seite: wahl(g.seite, SEITEN, 'v'), x: rund(zahl(g.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(g.b, 1, 6, 1.7)) })),
-    dachfenster: liste(q.dachfenster, MAX_DACHFENSTER, (f) => ({ seite: wahl(f.seite, SEITEN, 'v'), x: rund(zahl(f.x, 0.03, 0.97, 0.5), 3), y: rund(zahl(f.y, 0, 1, 0.45), 3), b: rund(zahl(f.b, 0.5, 2.4, 1)), h: rund(zahl(f.h, 0.7, 2.4, 1.4)) })),
-    schornstein: { an: C.an == null ? D.schornstein.an : !!C.an, x: rund(zahl(C.x, 0.05, 0.95, D.schornstein.x), 3), y: rund(zahl(C.y, 0.1, 0.9, D.schornstein.y), 3) },
-    fassade: { unten: wahl(F.unten, FASSADEN, 'putz'), oben: wahl(F.oben, FASSADEN, 'putz'), laeden: !!F.laeden, fenster: wahl(F.fenster, FENSTERARTEN, 'kreuz') },
-    seiten,
+    gauben: normGauben(q.gauben),
+    dachfenster: normDachfenster(q.dachfenster),
+    schornstein: normSchornstein(C, D.schornstein),
+    fassade: normFassade(F),
+    seiten: normSeiten(S, D.seiten, haus),
     anbauten: liste(q.anbauten, MAX_ANBAUTEN, (a) => normAnbau(a, haus.g)),
-    balkone: liste(q.balkone, MAX_BALKONE, (b) => ({ seite: wahl(b.seite, SEITEN, 'v'), g: ganz(b.g, 1, haus.g, 1), x: rund(zahl(b.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(b.b, 1.4, 8, 3)), t: rund(zahl(b.t, 0.8, 2.4, 1.4)) })),
+    balkone: normBalkone(q.balkone, haus.g),
     vordach: wahl(q.vordach, VORDACH, 'kein'), neben: liste(q.neben, MAX_NEBEN, normNeben), winter: { schnee: !!W.schnee, fenster: !!W.fenster, kette: !!W.kette },
     garten: { rand: rund(zahl(A.rand, 0.8, 4, D.garten.rand)), hang: normHang(A.hang), weg: A.weg !== false, terrasse: A.terrasse !== false, grenze: wahl(A.grenze, GRENZE, A.hecke === false ? 'keine' : D.garten.grenze), auto: wahl(A.auto, AUTOS, 'kein'), baeume: wahl(A.baeume, BAEUME, D.garten.baeume), wuerfel: ganz(A.wuerfel, 1, 9999, 1) },
     licht: { teelicht: Li.teelicht !== false, kabel: !!Li.kabel, gardinen: Li.gardinen !== false, wuerfel: ganz(Li.wuerfel, 1, 9999, 3) },
@@ -237,9 +259,27 @@ export function normalize(p0) {
     ...normFassung(q.fassung),
   };
 }
-/** Zweite Fassung eines Hauses aus der Adresssuche (Dach wie in echt oder aus dem Baukasten), zu der man umschalten kann. */
+/**
+ * Zweite Fassung eines Hauses aus der Adresssuche (Dach wie in echt oder aus dem Baukasten), zu der man umschalten kann. d: So weit
+ * rücken die Nebengebäude beim Wechsel. nur: Nummern der Nebengebäude, die es nur in der jetzigen Fassung gibt; neben: die der
+ * anderen. Ohne d (Dateien bis Version 1.2) sind in neben alle Nebengebäude der anderen Fassung.
+ */
 function normFassung(f) {
-  if (!f || typeof f !== 'object' || !f.haus) return {}; const q = normalize({ haus: f.haus, dach: f.dach, seiten: f.seiten, anbauten: f.anbauten, neben: f.neben }); return { fassung: { haus: q.haus, dach: q.dach, seiten: q.seiten, anbauten: q.anbauten, neben: q.neben } };
+  if (!f || typeof f !== 'object' || !f.haus) return {}; const q = normalize({ haus: f.haus, dach: f.dach, seiten: f.seiten, anbauten: f.anbauten, neben: f.neben }), d = Array.isArray(f.d) && f.d.length === 2 ? { d: f.d.map((v) => rund(zahl(v, -30, 30, 0))), nur: (Array.isArray(f.nur) ? f.nur : []).filter((v) => Number.isInteger(v) && v >= 0).slice(0, MAX_NEBEN) } : {};
+  return { fassung: { haus: q.haus, dach: q.dach, seiten: q.seiten, anbauten: q.anbauten, neben: q.neben, ...d } };
+}
+
+/**
+ * Zwischen „Wie in echt“ und „Vereinfacht“ wechseln, beim Haupthaus (nr = null) oder bei einem Nebengebäude. Was an den
+ * Nebengebäuden eingestellt ist, bleibt dabei stehen; nur ihre Lage rückt mit, weil die Mitte des Haupthauses in beiden Fassungen
+ * nicht dieselbe ist. Kleine Gebäude, die in der einen Fassung ein Anbau sind und in der anderen frei stehen, warten solange in
+ * fassung.neben.
+ */
+export function andereFassung(p, nr = null) {
+  const q = nr == null ? p : p.neben[nr], f = q && q.fassung; if (!f) return p; const flach = [q, f].some((x) => x.dach.form === 'flach' && !x.haus.echt), { ueber, deckung } = q.dach, dach = flach ? f.dach : { ...f.dach, ueber, deckung }, jetzt = { haus: q.haus, dach: q.dach, anbauten: q.anbauten };
+  if (nr != null) return normalize({ ...p, neben: p.neben.map((n, i) => (i === nr ? { ...n, x: n.x + f.dx, y: n.y + f.dy, an: f.an, haus: f.haus, dach, anbauten: f.anbauten, fassung: { ...jetzt, dx: -f.dx, dy: -f.dy, an: n.an } } : n)) });
+  const weg = f.d ? p.neben.filter((n) => f.nur.includes(n.nr)) : p.neben, bleibt = p.neben.filter((n) => !weg.includes(n)).map((n) => ({ ...n, x: n.x + f.d[0], y: n.y + f.d[1] }));
+  return normalize({ ...p, haus: f.haus, dach, seiten: f.seiten, anbauten: f.anbauten, neben: [...f.neben, ...bleibt], fassung: { ...jetzt, seiten: p.seiten, neben: weg, ...(f.d ? { d: f.d.map((v) => -v), nur: f.neben.map((n) => n.nr) } : {}) } });
 }
 
 /** Neues Haus aus einer Vorlage. behalten: Angaben, die beim Wechsel stehen bleiben (Text, Garten, Größe …). */

@@ -24,7 +24,7 @@ export function kaesten(B, T = OHNE) {
     dazu(h, fuss, oben, true); dazu([h[0] - o.l, h[1] - o.v, h[2] + o.r, h[3] + o.h], B.zT - (d.typ === 'platte' ? d.o * d.t : 0) - 0.2, oben);
   }
   for (const A of B.anbauten) { const r = [A.x0, A.y0, A.x1, A.y1], oben = A.oben ?? B.zT + A.d.hf + 2; dazu(r, A.unten > 0 ? A.k0 : fuss, oben, !(A.unten > 0)); dazu([r[0] - A.ue, r[1] - A.ue, r[2] + A.ue, r[3] + A.ue], A.z - 0.4, oben); }
-  for (const A of B.carports) dazu([A.x0, A.y0, A.x1, A.y1], fuss, A.z + 3, true);
+  for (const A of B.carports) dazu([A.x0, A.y0, A.x1, A.y1], Math.min(fuss, A.zb), A.z + 3, true); // am Hang reichen die Pfosten tiefer als der Boden daneben
   for (const q of B.balkone) vor(q.w.r, q.u - q.b / 2, q.u + q.b / 2, q.t, q.z - 3, q.z + 14);
   for (const q of B.vordaecher) vor(q.w.r, q.u - q.b / 2, q.u + q.b / 2, q.t, q.z - q.t * 0.6, q.z + q.hoch);
   for (const q of B.stufen) vor(q.r, q.u0, q.u1, q.t, fuss, q.z);

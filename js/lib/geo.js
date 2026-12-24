@@ -198,8 +198,15 @@ export function ohneSplitter(m, unter = 0.4) {
   const gut = d.filter((q) => { const v = q.volume(); return (v >= unter && (v > 3 || (2 * v) / q.surfaceArea() > 0.06)) || v < -60; }); if (gut.length === d.length || !gut.length) { for (const q of d) q.delete(); return m; }
   const r = gut.length === 1 ? track(gut[0]) : track(wasm().Manifold.compose(gut)); for (const q of d) if (q !== r) q.delete(); return r;
 }
-/** Entartete Dreiecke und überzählige Punkte auf ebenen Flächen entfernen. */
-export const putze3 = (m, eps = 1.5e-3) => (m.isEmpty() ? m : track(m.simplify(eps)));
+/**
+ * Entartete Dreiecke und überzählige Punkte auf ebenen Flächen entfernen. manifold-3d 3.5.5 verzieht dabei manchmal ganze Flächen
+ * (Schneedecken, Wände, die sich nur in einer Linie berühren). Deshalb wird nachgemessen und sonst vorsichtiger vereinfacht.
+ */
+export function putze3(m, eps = 1.5e-3) {
+  if (m.isEmpty()) return m; const V = m.volume(), A = m.surfaceArea(), fein = 0.3 + 1e-5 * V;
+  const gleich = (q) => { const dv = Math.abs(q.volume() - V); if (dv > 3 + 1e-4 * V) return false; if (dv < fein && Math.abs(q.surfaceArea() - A) < 1 + 1e-3 * A) return true; const a = m.subtract(q), b = q.subtract(m), x = a.volume() + b.volume(); a.delete(); b.delete(); return x < 1 + 5e-5 * V; };
+  for (const e of [eps, 0]) { const q = track(e ? m.simplify(e) : m.simplify()); if (gleich(q)) return q; } return m;
+}
 
 /** Netz als typisierte Arrays (Vorschau und Export). */
 export function netz(m) {

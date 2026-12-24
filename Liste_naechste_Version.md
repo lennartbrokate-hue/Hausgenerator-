@@ -2,9 +2,9 @@
 
 Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeicher (Dokument 23) eintragen.
 
-## Zuerst (Stand 24.12.2026, Version 1.2)
+## Zuerst (Stand 24.12.2026, Version 1.3)
 
-1. **Adresssuche im Netz ansehen:** Dächer und Hang sind mit gespeicherten echten Daten geprüft (Rostock), das Geländemodell wurde aber noch nie live auf der Seite geladen. Eigene Adresse suchen: Stimmen Grundriss, Dachflächen und Hang? Danach ein paar Häuser in Hanglage und in anderen Bundesländern.
+1. **Eigenes Haus noch einmal suchen:** Sind die beiden Stellen am Dach jetzt in Ordnung (Dach läuft gegen eine Wand, Dachkante auf einer Seite)? Sitzt die Haustür auf der Straßenseite? Die Fehler sind an erfundenen Häusern mit Querbauten nachgestellt, nicht am Original. Danach ein paar Häuser in Hanglage und in anderen Bundesländern ansehen.
 2. **Passprobe für die Dachfenster:** Lennart hat am 23.12.2026 die Druckdatei für ein kleines Probestück bekommen (`werkzeug/passprobe_klick.mjs`). Es zeigt drei Stufen, erkennbar an ein bis drei Punkten. Welche sitzt fest und lässt sich trotzdem eindrücken? Ergebnis in `js/haus/fenstermasse.js` eintragen: `nase` 0,25 / 0,35 / 0,45 mm für die Dachfenster, `rippe` 0,2 / 0,3 / 0,4 mm für die Gaubenfenster. Bis dahin gilt die mittlere Stufe.
 3. **Probedruck und Helligkeit:** Einfamilienhaus mit 120 mm drucken und mit LED-Teelicht im Dunkeln ansehen. Die Lithophanien waren so zu dunkel (Wissensspeicher 10). Reicht das Licht nicht, in `js/params.js` unter `DRUCK` die Wand dünner machen (`wand`, zuletzt geprüft mit 2,4 mm) oder ein helleres Licht nehmen. Für eine Lichterkette oder USB-LED gibt es in Schritt 7 den Kabelausgang. Die Helligkeit in der Vorschau ist ein Richtwert, keine Messung. Das gilt auch für das verschneite Dach.
 4. **Passung:** 0,3 mm Luft am Kragen, 0,2 mm am Dach, Nut und Feder am Dachrand, Zapfen von Balkon und Vordach, Zaun und Mauer in der Nut (0,1 mm Luft je Seite), 0,5 mm Fuge zwischen zwei Häusern Wand an Wand. Neu in 1.2: Dächer aus mehreren Teilen und die eingeklebten Wege am Hang (0,15 mm Luft rundum). Beim Friesenhaus auch die 32 mm lange Brücke unter dem Krüppelwalm ansehen.
@@ -12,6 +12,21 @@ Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeich
 6. **Bambu Studio:** Projektdatei öffnen und slicen. Stehen Schichthöhe 0,16 mm, 5 Wände, 100 % Füllung und Rand beim Haus? Wechselt das Schneedach in der richtigen Schicht die Farbe? Zeit und Gewicht mit den Richtwerten vergleichen, danach `EICH` in `js/export.js` anpassen.
 7. **Lennarts Haus als Prüfstein:** Fotos von allen Seiten und ungefähre Maße (nicht in dieses öffentliche Repository). Damit prüfen, ob man das eigene Haus wiedererkennt und was im Baukasten fehlt.
 8. **Echtes Handy:** Seite auf iPhone (Safari) und Android (Chrome) öffnen. Gebäude in der Ansicht von oben mit dem Finger schieben.
+
+## Erledigt in Version 1.3 (Wünsche vom 24.12.2026)
+
+- **Welches Gebäude bearbeite ich gerade?** In den Schritten 2 bis 5 ließ sich bisher nur das Haupthaus ändern, der Schornstein eines Nachbarhauses blieb deshalb immer stehen. Jetzt hat jedes Gebäude eigene Einstellungen. Ausgewählt wird in der Leiste „Bearbeiten“, im Bild oder im Plan von oben. „Wie in echt“ und „Vereinfacht“ gibt es auch je Nachbargebäude.
+- **Dach läuft gegen eine Wand:** Liegt ein Dachteil höher als der daneben, steht dazwischen jetzt ein Stück weiße Hauswand. Vorher war es ein Klotz in Dachfarbe.
+- **Klobiger Dachüberstand:** Höher liegende Dachkanten hatten einen dicken Keil unter sich. Sie stehen jetzt nur noch 2 mm über und sind 1,4 mm dick.
+- **Dachteile fehlten:** An Häusern mit vielen kleinen Flächen ließ das Programm einzelne Dachflächen weg oder zog Spitzen daraus. Die erfundenen Testhäuser wichen dadurch auf bis zu 53 % der Fläche ab, jetzt höchstens auf 5 %.
+- **Fehler in den amtlichen Daten:** Manche Dachflächen überlappen sich oder lassen einen Spalt von ein paar Zentimetern. Beides wird jetzt geschlossen, vorher steckten dort zwei Dächer ineinander.
+- **Passprobe im Rechner auch für diese Dächer:** Sie hat mehrere Stellen gefunden, an denen Dach, Wand oder Grundplatte ineinander steckten (stumpfe Hausecken, Innenwände, die bis zum Boden reichen, Carportpfosten am Hang). Behoben.
+- **Druckdateien stimmen mit der Ansicht überein:** Beim Vereinfachen der Netze hat die Rechenbibliothek bei etwa zwei von hundert Häusern eine Fläche verzogen, meist in der Schneedecke. Zu sehen war das nur in den heruntergeladenen Dateien, nicht in der Ansicht. Jetzt wird nachgemessen und notfalls nicht vereinfacht.
+- **Dächer besser druckbar:** Unter hohen Traufen lagen Bahnen von bis zu 15 mm frei in der Luft, unter Dächern, die über eine Wand hinauslaufen, sogar 50 mm lange. In acht nachgemessenen Dächern sind es jetzt höchstens 9 mm.
+- **Fehlende Wände:** An Ecken, an denen drei Wände zusammenkommen, konnte eine davon fehlen. Behoben, ein Test achtet jetzt darauf.
+- **Druckzeiten der Wände:** Häuser mit vielen Ecken dauern länger als gedacht, die Richtwerte lagen dort bis zu 27 % zu niedrig. Jetzt zählt jede Hausecke mit, bei 32 Testhäusern liegt die Zeit höchstens 8 % daneben.
+- **Reinigungslinie:** Alle Teile liegen jetzt hinter der Linie, die der P1S vor jedem Druck zieht. Eine 23 cm große Grundplatte konnte vorn rechts ihr Ende berühren.
+- **Haustür zur Straße:** Vorn ist die Seite zur Straße aus der Adresse. Bisher blieb es bei der Südseite, wenn der Straßendienst zu langsam war, und Nachbarhäuser mit einem Vorbau bekamen die Tür auf eine falsche Seite. Jetzt werden zwei Dienste gefragt und als dritter Weg die Adresssuche selbst. Passt vorn keine Tür an die Wand, kommt sie an die nächste passende.
 
 ## Erledigt in Version 1.2 (Wünsche vom 23.12.2026, abends)
 
@@ -30,12 +45,13 @@ Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeich
 
 - Im Baukasten ist ein Haus ein Rechteck mit Anbauten und Querbauten. Andere Grundrisse gibt es nur über die Adresssuche, runde Türme dort als Vieleck.
 - Was die amtlichen Daten nicht kennen, fehlt auch im Modell: meist Gauben, kleine Vordächer, frische Umbauten. Einzelne Dächer sind dort falsch oder nur als Flachdach geschätzt.
+- Weiße Hauswand mitten im Dach gibt es nur, wo sie mit einer Außenwand verbunden ist. Ein Giebel, der ringsum aus dem Dach ragt, bleibt in Dachfarbe.
 - Der Hang ist eine schiefe Ebene bis 35 %. Böschungen, Stützmauern, Terrassen im Gelände und Kellereinfahrten fehlen. Das 5-m-Raster glättet kurze, steile Stücke.
 - Ein Walm an nur einem Ende geht im Baukasten nur, wenn am anderen Ende ein Nachbarhaus steht.
 - Krüppelwalm im Baukasten erst ab 40° Neigung.
 - Flach- und Pultdachhäuser haben im Baukasten keine Gauben, Dachfenster gehen dort.
 - Dachfenster ab 9 × 11 mm im Druck. Kleinere werden auf dieses Maß vergrößert.
-- Bis zu fünf weitere Gebäude. Sie haben Fenster, Türen und Anbauten, aber keine Gauben, Balkone oder Dachfenster.
+- Bis zu fünf weitere Gebäude. Farben gelten für alle zusammen, denn jede Farbe mehr kostet eine Rolle im AMS. Garagen und Schuppen haben keine Gauben und Dachfenster.
 - Adresssuche nur in Deutschland.
 
 ## Ideen

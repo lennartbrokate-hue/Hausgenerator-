@@ -39,19 +39,22 @@ function vereine(N, i, j) {
   N.F[j].R = R.flatMap(einfach); N.F[i].R = []; return true;
 }
 function raeume(N) {
+  for (const f of N.F) { // berührt sich eine Fläche längs einer Kante selbst (Loch am Rand, Schlitz), fällt die Kante weg
+    const K = kanten(f), da = new Set(K.map(([a, b]) => schl(a, b))), L = K.filter(([a, b]) => !da.has(schl(b, a))); if (L.length === K.length) continue; const R = verkette(L, N.V); if (R) f.R = R;
+  }
   for (const f of N.F) { f.R = f.R.flatMap(einfach); f.R = f.R.filter((R) => Math.abs(inhalt(R.map((i) => N.V[i]))) > 1e-3); } N.F = N.F.filter((f) => f.R.length && flaeche(N, f) > 0.01);
 }
 /** Ecken zusammenlegen: wohin[i] = Nummer der Ecke, die i ersetzt. */
 function ersetze(N, wohin) { for (const f of N.F) f.R = f.R.map((R) => R.map((i) => wohin(i))); raeume(N); }
 
-/** Ecken, die auf der Kante einer Nachbarfläche liegen, dort einfügen. */
-function tStellen(N) {
-  const da = new Set(N.F.flatMap((f) => f.R.flat()));
+/** Ecken, die auf der Kante einer Nachbarfläche liegen (höchstens weit daneben), dort einfügen. */
+function tStellen(N, weit) {
+  const da = new Set(N.F.flatMap((f) => f.R.flat())); let neu = 0;
   for (const f of N.F) f.R = f.R.map((R) => R.flatMap((a, q) => {
     const b = R[(q + 1) % R.length], A = N.V[a], B = N.V[b], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy); if (l < 1e-9) return [a]; const L = [];
-    for (const i of da) { if (i === a || i === b) continue; const p = N.V[i], t = ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / l; if (t > 0.02 && t < l - 0.02 && Math.abs((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) / l < 0.1) L.push([t, i]); }
-    return [a, ...L.sort((x, y) => x[0] - y[0]).map((x) => x[1])];
-  }));
+    for (const i of da) { if (i === a || i === b) continue; const p = N.V[i], t = ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / l; if (t > 0.02 && t < l - 0.02 && Math.abs((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) / l < weit) L.push([t, i]); }
+    neu += L.length; return [a, ...L.sort((x, y) => x[0] - y[0]).map((x) => x[1])];
+  })); return neu;
 }
 
 const drinRing = (p, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -70,11 +73,26 @@ function uebereinander(N) {
   }
 }
 
-/** Kleine Flächen ihrem längsten Nachbarn zuschlagen. */
+/** So weit läge die Fläche i höchstens daneben, wenn dort die Ebene von j gälte. */
+const daneben = (N, i, j) => Math.max(...N.F[i].R.flat().map((v) => Math.abs(hoehe(N.F[i].e, N.V[v]) - hoehe(N.F[j].e, N.V[v]))));
+/** Winziger Walm am Giebel (Dreieck mit einer Kante am Rand): Die beiden Dachflächen daneben laufen bis zum Rand durch und treffen sich dort am First. */
+function spitze(N, i, gegen) {
+  const K = kanten(N.F[i]); if (K.length !== 3) return false; const rand = K.filter(([a, b]) => gegen(a, b) == null), nb = K.map(([a, b]) => gegen(a, b)).filter((j) => j != null && j !== i); if (rand.length !== 1 || nb.length !== 2 || nb[0] === nb[1] || laenge(N, ...rand[0]) > 1.6) return false;
+  const [a, b] = rand[0], A = N.V[a], B = N.V[b], [e, f] = nb.map((j) => N.F[j].e), d = [e[0] - f[0], e[1] - f[1], e[2] - f[2]], t = -(d[0] * A[0] + d[1] * A[1] + d[2]) / (d[0] * (B[0] - A[0]) + d[1] * (B[1] - A[1])); if (!(t > 0.1 && t < 0.9)) return false;
+  N.V[a] = [A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]; ersetze(N, (v) => (v === b ? a : v)); return true;
+}
+/**
+ * Kleine Flächen dem Nachbarn mit der längsten gemeinsamen Kante zuschlagen, dessen Ebene dort auch passt. Schmale Streifen, die zu
+ * keinem Nachbarn passen (zwei gleich steile Dächer liegen knapp nebeneinander), bleiben als eigene Fläche stehen.
+ */
 function kleineWeg(N) {
   for (let runde = 0; runde < 60; runde++) {
     const { gegen } = kantenkarte(N), L = N.F.map((f, i) => { const A = flaeche(N, f), U = kanten(f).reduce((s, [a, b]) => s + laenge(N, a, b), 0); return { i, A, d: (2 * A) / U }; }).filter((q) => q.A < 0.7 || q.d < 0.3).sort((a, b) => a.A - b.A); if (!L.length) return; let weg = false;
-    for (const { i } of L) { const nb = new Map(); for (const [a, b] of kanten(N.F[i])) { const j = gegen(a, b); if (j != null && j !== i) nb.set(j, (nb.get(j) || 0) + laenge(N, a, b)); } const best = [...nb].sort((a, b) => b[1] - a[1])[0]; if (best && vereine(N, i, best[0])) { N.F.splice(i, 1); raeume(N); weg = true; break; } if (!best) { N.F.splice(i, 1); weg = true; break; } }
+    for (const { i, A, d } of L) {
+      if (spitze(N, i, gegen)) { weg = true; break; } const nb = new Map(); let glatt = false; for (const [a, b] of kanten(N.F[i])) { const j = gegen(a, b); if (j == null || j === i) continue; nb.set(j, (nb.get(j) || 0) + laenge(N, a, b)); if ([a, b].every((v) => Math.abs(hoehe(N.F[i].e, N.V[v]) - hoehe(N.F[j].e, N.V[v])) < STUFE)) glatt = true; }
+      const K = [...nb].sort((a, b) => b[1] - a[1]), passt = K.find(([j]) => daneben(N, i, j) < 0.5), best = passt || K[0]; if (!passt && glatt && A > 0.3 && d > 0.1) continue;
+      if (best && vereine(N, i, best[0])) { N.F.splice(i, 1); raeume(N); weg = true; break; } if (!best) { N.F.splice(i, 1); weg = true; break; }
+    }
     if (!weg) return;
   }
 }
@@ -181,22 +199,35 @@ function winzigeTeile(N, schmal) {
   }
 }
 
+/** Kreuzen sich zwei Kanten? Dann überlappen sich zwei Dachflächen, im Modell steckten zwei Dächer ineinander. */
+function gekreuzt(N) {
+  const K = [...new Map(N.F.flatMap(kanten).map(([a, b]) => [schl(Math.min(a, b), Math.max(a, b)), [a, b]])).values()], ab = (p, q, r) => { const P = N.V[p], Q = N.V[q], R = N.V[r]; return ((Q[0] - P[0]) * (R[1] - P[1]) - (Q[1] - P[1]) * (R[0] - P[0])) / Math.hypot(Q[0] - P[0], Q[1] - P[1]); };
+  return K.some(([a, b], i) => K.slice(i + 1).some(([c, d]) => { if (a === c || a === d || b === c || b === d) return false; const x = ab(a, b, c), y = ab(a, b, d), u = ab(c, d, a), v = ab(c, d, b); return x * y < 0 && u * v < 0 && Math.min(...[x, y, u, v].map(Math.abs)) > 0.03; }));
+}
 /**
  * Netz aus den Dachflächen F = [[Ring, Loch, …], …] mit Punkten [x, y, z]. Ergebnis null, wenn die Daten widersprüchlich
- * sind; dann bleibt es bei der vereinfachten Dachform.
+ * sind; dann bleibt es bei der vereinfachten Dachform. Überlappen sich Flächen um ein paar Dezimeter, dürfen Ecken im
+ * zweiten Versuch weiter von der Kante der Nachbarfläche weg liegen.
  */
-export function dachnetz(F) {
+export function dachnetz(F) { for (const weit of [0.1, 0.4]) { const N = netzAus(F, weit); if (N && !gekreuzt(N)) return N; } return null; }
+function netzAus(F, weit) {
   const roh = F.map((f) => ({ f: f.map((R) => R.slice()), e: ebene(f[0]) })).filter((q) => q.e && Math.abs(inhalt(q.f[0])) > 0.02); if (!roh.length) return null;
   for (const q of roh) q.f = q.f.map((R, i) => (inhalt(R) > 0 === (i === 0) ? R : R.reverse()));
   // Ecken zusammenfassen
   const V = [], g = [], nr = (p) => { let b = -1, d = NAH; V.forEach((q, i) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < d) { d = l; b = i; } }); if (b < 0) { V.push([p[0], p[1]]); g.push(1); return V.length - 1; } V[b] = [(V[b][0] * g[b] + p[0]) / (g[b] + 1), (V[b][1] * g[b] + p[1]) / (g[b] + 1)]; g[b]++; return b; };
-  const N = { V, F: roh.map((q) => ({ R: q.f.map((R) => R.map(nr)), e: q.e })) }; raeume(N); tStellen(N); raeume(N); uebereinander(N); raeume(N);
-  // Überlappen sich zwei Flächen, bleibt die größere
-  for (let i = 0; i < 12; i++) { const { doppelt } = kantenkarte(N); if (!doppelt.length) break; const [a, b] = doppelt[0], k = flaeche(N, N.F[a]) < flaeche(N, N.F[b]) ? a : b; N.F.splice(k, 1); } if (!N.F.length || kantenkarte(N).doppelt.length) return null;
+  const N = { V, F: roh.map((q) => ({ R: q.f.map((R) => R.map(nr)), e: q.e })) }; raeume(N); tStellen(N, weit); raeume(N); uebereinander(N); raeume(N);
+  // Beanspruchen zwei Flächen dieselbe kurze Kante, sind ihre beiden Ecken dieselbe. Überlappen sie sich wirklich, bleibt die größere
+  for (let i = 0; i < 24; i++) {
+    const da = new Map(); let k = null; N.F.forEach((f, j) => { for (const [a, b] of kanten(f)) { const s = schl(a, b); if (!da.has(s)) { da.set(s, j); continue; } const l = laenge(N, a, b); if (!k || l < k.l) k = { a, b, l, i: da.get(s), j }; } }); if (!k) break;
+    if (k.l < 0.45) { N.V[k.a] = [(N.V[k.a][0] + N.V[k.b][0]) / 2, (N.V[k.a][1] + N.V[k.b][1]) / 2]; ersetze(N, (v) => (v === k.b ? k.a : v)); } else N.F.splice(flaeche(N, N.F[k.i]) < flaeche(N, N.F[k.j]) ? k.i : k.j, 1);
+  }
+  if (!N.F.length || kantenkarte(N).doppelt.length) return null;
   const X = V.map((p) => p[0]), Y = V.map((p) => p[1]), lang = Math.max(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)), kurz = Math.max(0.36, 0.028 * lang), schmal = Math.max(1.3, 0.08 * lang); // im Modell (120 mm lang) gut 3 und 9 mm
   if (N.F.some((f) => hoehe(f.e, mitte(N, f)) > 2)) N.F = N.F.filter((f) => hoehe(f.e, mitte(N, f)) > 1.4); // Podeste und Rampen
   kleineWeg(N); begradige(N, kurz); kleineWeg(N); gleicheEbenen(N); winzigeTeile(N, schmal); if (!N.F.length) return null; groesstes(N); begradige(N, kurz); richteAus(N); begradige(N, kurz); wandGerade(N);
-  traufenWaagerecht(N); schneide(N); gleicheEbenen(N); raeume(N); kleineWeg(N); begradige(N, kurz); wandGerade(N); schneide(N); kreuzungen(N); raeume(N); if (!N.F.length) return null;
+  traufenWaagerecht(N); schneide(N); gleicheEbenen(N); raeume(N); kleineWeg(N); begradige(N, kurz); wandGerade(N); schneide(N);
+  for (let i = 0; i < 3 && tStellen(N, 0.1); i++) { raeume(N); gleicheEbenen(N); begradige(N, kurz); wandGerade(N); } // durch das Ausrichten liegen manche Ecken erst jetzt auf der Kante daneben
+  kreuzungen(N); raeume(N); if (!N.F.length) return null;
   // nur noch benutzte Ecken
   const neu = new Map(); for (const f of N.F) f.R = f.R.map((R) => R.map((i) => { if (!neu.has(i)) neu.set(i, neu.size); return neu.get(i); })); const W = []; for (const [i, j] of neu) W[j] = N.V[i]; N.V = W;
   if (kantenkarte(N).doppelt.length || N.F.some((f) => f.R.some((R) => R.length < 3))) return null; return N;

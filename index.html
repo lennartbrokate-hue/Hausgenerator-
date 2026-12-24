@@ -50,23 +50,25 @@
   </section>
 
   <aside class="leiste">
+    <div class="bauwahl" id="bauwahl" role="group" aria-label="Welches Gebäude bearbeitest du?" hidden><span>Bearbeiten:</span><div class="chips" id="bauChips"></div></div>
     <div class="leiste-inhalt" id="inhalt">
       <details class="step" id="st1" open><summary><span class="no">1</span><b>Haus</b><small data-sum="1"></small></summary>
         <p class="sublabel">Dein Haus über die Adresse</p>
         <form class="suche" id="adressform"><input class="input" id="adresse" type="text" autocomplete="street-address" placeholder="Straße Hausnummer, Ort" aria-label="Adresse"><button class="btn" id="btnSuche">Suchen</button></form>
         <div id="treffer"></div>
         <p class="hint" id="adresshinweis">Grundriss, Dachflächen und Hang kommen aus amtlichen Daten. Dach und Gelände sind per Laser aus dem Flugzeug gemessen. Das geht nur in Deutschland. Die Adresse geht dabei an OpenStreetMap.</p>
-        <p class="sublabel">Oder mit einem Haustyp anfangen</p>
+        <p class="sublabel">Oder mit einem Haustyp anfangen <em class="wem" id="typWem" hidden></em></p>
         <div class="streifen" id="vorlagen"></div>
       </details>
 
       <details class="step" id="st2"><summary><span class="no">2</span><b>Maße</b><small data-sum="2"></small></summary>
+        <div id="bauArt" hidden></div>
         <div data-regler="haus.l" data-t="Länge" data-h="von links nach rechts" data-min="4" data-max="24" data-step="0.1" data-e="m"></div>
         <div data-regler="haus.b" data-t="Tiefe" data-h="von vorn nach hinten" data-min="4" data-max="24" data-step="0.1" data-e="m"></div>
-        <div data-zahl="haus.g" data-t="Vollgeschosse" data-h="ohne Dachgeschoss" data-min="1" data-max="4"></div>
-        <div data-regler="haus.gh" data-t="Geschosshöhe" data-h="von Fußboden zu Fußboden" data-min="2.3" data-max="4" data-step="0.05" data-e="m"></div>
+        <div data-zahl="haus.g" data-t="Vollgeschosse" data-h="ohne Dachgeschoss" data-min="1" data-max="4" id="zG"></div>
+        <div data-regler="haus.gh" data-t="Geschosshöhe" data-h="von Fußboden zu Fußboden" data-min="2.3" data-max="4" data-step="0.05" data-e="m" id="rGh"></div>
         <div data-regler="haus.ks" data-t="Kniestock" data-h="Wand über der obersten Decke" data-min="0" data-max="2" data-step="0.05" data-e="m" id="rKs"></div>
-        <div data-regler="haus.sh" data-t="Sockel" data-h="Fußboden über dem Rasen" data-min="0" data-max="1.5" data-step="0.05" data-e="m"></div>
+        <div data-regler="haus.sh" data-t="Sockel" data-h="Fußboden über dem Rasen" data-min="0" data-max="1.5" data-step="0.05" data-e="m" id="rSh"></div>
         <p class="hint" id="hoeheHinweis"></p>
       </details>
 
@@ -78,26 +80,31 @@
         <div data-regler="dach.ueber" data-t="Dachüberstand" data-min="0" data-max="1" data-step="0.05" data-e="m"></div>
         <p class="sublabel">Dachdeckung</p><div class="seg umbruch" data-wahl="dach.deckung" id="deckung"></div>
         <p class="sublabel">Gauben</p><div id="gauben"></div><div class="knopfreihe" id="gaubeNeu"></div>
-        <p class="sublabel">Dachfenster <small>leuchten und werden ins Dach geklickt</small></p><div id="dachfenster"></div><div class="knopfreihe"><button class="btn quiet small" id="dachfensterNeu">+ Dachfenster</button></div>
+        <div id="fensterTeil"><p class="sublabel">Dachfenster <small>leuchten und werden ins Dach geklickt</small></p><div id="dachfenster"></div><div class="knopfreihe"><button class="btn quiet small" id="dachfensterNeu">+ Dachfenster</button></div></div>
         <label class="haken"><input type="checkbox" data-haken="schornstein.an"> Schornstein</label>
         <div id="kaminOrt"><div data-regler="schornstein.x" data-t="Schornstein links – rechts" data-min="0.05" data-max="0.95" data-step="0.01"></div><div data-regler="schornstein.y" data-t="Schornstein vorn – hinten" data-min="0.1" data-max="0.9" data-step="0.01"></div></div>
       </details>
 
       <details class="step" id="st4"><summary><span class="no">4</span><b>Fassade</b><small data-sum="4"></small></summary>
+        <label class="haken" id="wieHaus" hidden><input type="checkbox" id="fassadeWieHaus"> So wie dein Haus <small>Material und Fensterform</small></label>
+        <div id="fassadeEigen">
         <p class="sublabel" id="matUntenT">Erdgeschoss</p><div class="seg" data-wahl="fassade.unten" id="matUnten"></div>
         <p class="sublabel" id="matObenT">Darüber und im Giebel</p><div class="seg" data-wahl="fassade.oben" id="matOben"></div>
         <p class="sublabel">Fensterform</p><div class="seg umbruch" data-wahl="fassade.fenster" id="fensterart"></div>
         <label class="haken"><input type="checkbox" data-haken="fassade.laeden"> Fensterläden <small>wo Platz ist</small></label>
+        </div>
         <p class="sublabel">Fenster und Türen auf der Seite</p><div class="seg" id="seite"></div>
         <div id="seitenfeld"></div>
       </details>
 
       <details class="step" id="st5"><summary><span class="no">5</span><b>Anbauten, Garagen</b><small data-sum="5"></small></summary>
+        <div id="amHaus">
         <p class="sublabel">Direkt am Haus</p>
         <div id="anbauten"></div>
         <div id="balkone"></div>
         <div class="knopfreihe" id="anbauNeu"></div>
         <p class="sublabel">Vordach über der Haustür</p><div class="seg" data-wahl="vordach" id="vordach"></div>
+        </div>
         <p class="sublabel">Frei auf dem Grundstück</p>
         <div id="grundstueck" class="grundstueck" hidden></div>
         <div id="neben"></div>

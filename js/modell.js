@@ -3,11 +3,12 @@ import { DRUCK as D, farbeVon, normalize } from './params.js';
 import { netz, kasten3, vol3, stuecke3, putze3, ohneSplitter } from './lib/geo.js';
 import { baue } from './haus/bau.js';
 import { leuchtbild, frontbild, teileNachWand } from './haus/leuchten.js';
-import { ort } from './haus/plan.js';
+import { ort, wandhoehe } from './haus/plan.js';
 import { matrixVon, punkt, OHNE } from './haus/lage.js';
 import { gelaende } from './haus/hang.js';
 
-export const BETT = 256, RAND = { x0: 8, y0: 10, x1: 248, y1: 248 }, ECKE = [18, 28];
+// Gesperrt sind vorn links die Ecke des P1S und rechts vorn das Ende der Reinigungslinie (bis x 240,5 und y 13,4; davor läuft sie bei y < 4)
+export const BETT = 256, RAND = { x0: 8, y0: 15, x1: 248, y1: 248 }, ECKE = [18, 28], LINIE = [236, 0, 244, 15];
 
 /** Teile einer Farbe auf möglichst wenige Platten legen (Reihen von vorn nach hinten, große Teile zuerst). Ein Druckrand braucht mehr Abstand. */
 function anordnen(teile) {
@@ -26,16 +27,16 @@ function anordnen(teile) {
     if (!da) { const pl = [], o = passt(pl, q.w, q.h, q.pad) || passt(pl, q.h, q.w, q.pad), dreh = !passt(pl, q.w, q.h, q.pad) && !!o, w = dreh ? q.h : q.w, h = dreh ? q.w : q.h, s = o || [(BETT - w) / 2, (BETT - h) / 2]; pl.push({ t: q.t, dreh, pad: q.pad, x0: s[0], y0: s[1], x1: s[0] + w, y1: s[1] + h }); platten.push(pl); }
   }
   // jede Platte mittig ausrichten
-  for (const pl of platten) { const x0 = Math.min(...pl.map((q) => q.x0)), x1 = Math.max(...pl.map((q) => q.x1)), y0 = Math.min(...pl.map((q) => q.y0)), y1 = Math.max(...pl.map((q) => q.y1)); let dx = BETT / 2 - (x0 + x1) / 2, dy = BETT / 2 - (y0 + y1) / 2; if (x0 + dx < ECKE[0] + 2 && y0 + dy < ECKE[1] + 2) dx = Math.min(ECKE[0] + 2 - x0, RAND.x1 - x1); for (const q of pl) { q.x0 += dx; q.x1 += dx; q.y0 += dy; q.y1 += dy; } }
+  for (const pl of platten) { const x0 = Math.min(...pl.map((q) => q.x0)), x1 = Math.max(...pl.map((q) => q.x1)), y0 = Math.min(...pl.map((q) => q.y0)), y1 = Math.max(...pl.map((q) => q.y1)); let dx = BETT / 2 - (x0 + x1) / 2, dy = Math.max(RAND.y0 - y0, BETT / 2 - (y0 + y1) / 2); if (x0 + dx < ECKE[0] + 2 && y0 + dy < ECKE[1] + 2) dx = Math.min(ECKE[0] + 2 - x0, RAND.x1 - x1); for (const q of pl) { q.x0 += dx; q.x1 += dx; q.y0 += dy; q.y1 += dy; } }
   return platten;
 }
 
 /** Modell bauen. Ergebnis enthält Netze (Drucklage) und die Belegung der Druckplatten. fein: Netze vereinfachen (für Dateien). */
 export function modell(p0, { fein = false } = {}) {
   const p = normalize(p0), R = baue(p), { P } = R; if (fein) for (const t of R.teile) { t.m = putze3(t.m); if (t.stuecke === 1) t.m = ohneSplitter(t.m); }
-  // Länge aller senkrechten Reliefkanten (kurze wie Klinkerfugen und lange getrennt): Maß dafür, wie oft die Düse je Schicht abbiegt
-  const kanten = {}; for (const h of R.bauten) { const K = (kanten[h.id] = [0, 0]); for (const { f } of h.flaechen) for (const L of [f.A, f.I, f.E]) for (const S of L) for (const c of S.toPolygons()) c.forEach((a, i) => { const b = c[(i + 1) % c.length], dy = Math.abs(b[1] - a[1]); if (dy > Math.abs(b[0] - a[0])) { K[0] += dy; if (dy < 2.2) K[1] += dy; } }); }
-  const teile = R.teile.map((t) => ({ id: t.id, haus: !!t.haus, rand: t.haus ? 5 : t.rand || 0, dunkel: !!t.dunkel, auf: t.auf || null, wechsel: p.winter.schnee ? t.wechsel || 0 : 0, kanten: (kanten[t.id] || [0, 0])[0], kurz: (kanten[t.id] || [0, 0])[1], rau: !!t.rau, gruppe: t.gruppe, name: t.name, farbe: t.farbe, lage: t.lage, soll: t.stuecke, stuecke: t.stuecke ? stuecke3(t.ganz || t.m) : 0, kasten: kasten3(t.m), vol: vol3(t.m), flaeche: t.m.surfaceArea(), ...netz(t.m), roh: t }));
+  // Länge aller senkrechten Reliefkanten (kurze wie Klinkerfugen und lange getrennt) und Höhe aller Hausecken: Maß dafür, wie oft die Düse je Schicht abbiegt
+  const kanten = {}; for (const h of R.bauten) { const K = (kanten[h.id] = [0, 0, 0]); for (const { w } of h.flaechen) K[2] += h.P.zT - h.P.boden + (wandhoehe(w.oben, 0.01) + wandhoehe(w.oben, w.len - 0.01)) / 2; for (const { f } of h.flaechen) for (const L of [f.A, f.I, f.E]) for (const S of L) for (const c of S.toPolygons()) c.forEach((a, i) => { const b = c[(i + 1) % c.length], dy = Math.abs(b[1] - a[1]); if (dy > Math.abs(b[0] - a[0])) { K[0] += dy; if (dy < 2.2) K[1] += dy; } }); }
+  const teile = R.teile.map((t) => ({ id: t.id, haus: !!t.haus, rand: t.haus ? 5 : t.rand || 0, dunkel: !!t.dunkel, auf: t.auf || null, wechsel: p.winter.schnee ? t.wechsel || 0 : 0, kanten: (kanten[t.id] || [0])[0], kurz: (kanten[t.id] || [0, 0])[1], ecken: (kanten[t.id] || [0, 0, 0])[2], rau: !!t.rau, gruppe: t.gruppe, name: t.name, farbe: t.farbe, lage: t.lage, soll: t.stuecke, stuecke: t.stuecke ? stuecke3(t.ganz || t.m) : 0, kasten: kasten3(t.m), vol: vol3(t.m), flaeche: t.m.surfaceArea(), ...netz(t.m), roh: t }));
   const farben = [], fil = (id) => { let i = farben.findIndex((f) => f.id === id); if (i < 0) { const f = farbeVon(id); farben.push({ id, color: f.color, label: f.label, kind: f.kind }); i = farben.length - 1; } return i + 1; };
   // Je Platte eine Farbe. Dächer mit Schnee bekommen eigene Platten: Dort wechseln alle Teile in derselben Schicht die Farbe
   const nach = {}; for (const t of teile) { if (t.gruppe === 'platte' || t.auf) continue; const mit = teile.filter((q) => q.auf === t.id), k = [t, ...mit].map((q) => q.kasten); t.mit = [t.id, ...mit.map((q) => q.id)]; t.alles = [0, 1, 2, 3, 4, 5].map((i) => (i < 3 ? Math.min : Math.max)(...k.map((q) => q[i]))); (nach[mit.length ? `${t.farbe}|${t.wechsel}` : t.farbe] ||= []).push(t); }
@@ -46,6 +47,7 @@ export function modell(p0, { fein = false } = {}) {
   // Grundplatte mittig; ist sie so groß, dass sie in die gesperrte Ecke vorn links ragt, rückt sie zur Seite
   const g = P.platte, bp = teile.find((t) => t.id === 'platte').kasten, gb = g.x1 - g.x0, gt = g.y1 - g.y0; let mx = BETT / 2, my = BETT / 2;
   if (mx - gb / 2 < ECKE[0] + 0.5 && my - gt / 2 < ECKE[1] + 0.5) { const nx = ECKE[0] + 0.5 + gb / 2, ny = ECKE[1] + 0.5 + gt / 2; if (nx + gb / 2 <= BETT - 4) mx = nx; else if (ny + gt / 2 <= BETT - 4) my = ny; }
+  if (mx + gb / 2 > LINIE[0] && my - gt / 2 < LINIE[3]) my = Math.min(LINIE[3] + gt / 2, BETT - 4 - gt / 2);
   platten.push({ name: 'Grundplatte', art: 'platte', items: [{ teile: ['platte', 'garten'], dreh: false, x: mx - (bp[0] + bp[3]) / 2, y: my - (bp[1] + bp[4]) / 2, rect: [mx - gb / 2, my - gt / 2, mx + gb / 2, my + gt / 2] }] });
   for (const pl of platten) pl.slots = [...new Set(pl.items.flatMap((it) => it.teile.map((id) => fil(teile.find((t) => t.id === id).farbe))))];
   return { p, P, G: R.G, teile, platten, filamente: farben, hinweise: R.hinweise.filter((h) => h.text), bauten: R.bauten, roh: R };

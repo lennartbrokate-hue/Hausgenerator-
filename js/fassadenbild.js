@@ -101,13 +101,14 @@ function echtbild(P, s, opt) {
   // Dachflächen, Überstände und Stirnseiten; dunkler, wenn sie schräg zur Seite fallen
   const K = P.kamin, tief = new Map();
   for (const E of P.echt.teile) {
-    const dick = (e) => (E.typ === 'platte' ? E.dz : e.art === 'traufe' ? E.c0 : E.H * Math.hypot(1, e.f.t));
+    const dick = (e) => (E.typ === 'platte' ? E.dz : e.art === 'traufe' ? e.dick ?? E.c0 : E.H * Math.hypot(1, e.f.t));
     for (const f of E.flaechen) { const c = f.t < 0.02 ? 0 : skal(f.n, R.n); if (c <= 0.02) continue; const t = Math.max(...f.P[0].map(T)), d = f.P.map((r) => `M${P2(r.map((q) => [X(q), hoehe(f.e, q)])).replace(/ /g, 'L')}z`).join(''); tief.set(f, t); breit(...f.P[0].map((q) => [X(q), hoehe(f.e, q)])); zeig(t, `<path d="${d}" fill-rule="evenodd" fill="${dachF}" stroke="rgba(0,0,0,.35)" stroke-width=".3" stroke-linejoin="round"/>${c < 0.92 ? `<path d="${d}" fill-rule="evenodd" fill="rgba(0,0,0,${((1 - c) * 0.28).toFixed(2)})"/>` : ''}`); }
     for (const q of E.decken || []) if (tief.has(q.f)) zeig(Math.max(...q.Q.map(T)), flaeche(q.Q.map((c) => [X(c), hoehe(q.f.e, c)]), dachF));
-    for (const e of [...E.rand, ...(E.virtuell || [])]) {
+    for (const g of E.grate || []) if (g.art === 'stufe' && !g.wand && skal(g.n, R.n) * (g.hoch === g.f ? 1 : -1) > 0.05) { const h = g.hoch, l = h === g.f ? g.g : g.f, Q = [[X(g.A), hoehe(h.e, g.A)], [X(g.B), hoehe(h.e, g.B)], [X(g.B), hoehe(l.e, g.B)], [X(g.A), hoehe(l.e, g.A)]]; zeig(Math.max(T(g.A), T(g.B)) + 0.01, flaeche(Q, dachF) + flaeche(Q, 'rgba(0,0,0,.12)')); } // Absatz im Dach
+    for (const e of [...E.rand, ...(E.innen || []), ...(E.virtuell || [])]) {
       if (e.art === 'wand' || e.art === 'unter') continue; const cn = skal(e.n, R.n), dd = Math.max(0, e.d || 0), eck = (q, vor) => { const k1 = q && q.d > 0 ? (vor ? q.u[0] * e.u[1] - q.u[1] * e.u[0] : e.u[0] * q.u[1] - e.u[1] * q.u[0]) : 0; return k1 > 0.2 ? q.d : 0; }, a = [e.A[0] - e.u[0] * eck(e.vor, true), e.A[1] - e.u[1] * eck(e.vor, true)], b = [e.B[0] + e.u[0] * eck(e.nach, false), e.B[1] + e.u[1] * eck(e.nach, false)], a1 = [a[0] + e.n[0] * dd, a[1] + e.n[1] * dd], b1 = [b[0] + e.n[0] * dd, b[1] + e.n[1] * dd], z = (q) => hoehe(e.f.e, q), h = dick(e), t = Math.max(T(e.A), T(e.B)) + 0.05;
       if (tief.has(e.f) && dd > 0.1) zeig(t, flaeche([a, b, b1, a1].map((q) => [X(q), z(q)]), dachF)); if (cn > 0.05) zeig(t + 0.05, flaeche([[X(a1), z(a1)], [X(b1), z(b1)], [X(b1), z(b1) - h], [X(a1), z(a1) - h]], dachF, 'stroke="rgba(0,0,0,.3)" stroke-width=".25"'));
-      if (cn > 0.05 && e.hebt) zeig(t + 0.04, flaeche([[X(e.A), e.oa], [X(e.B), e.ob], [X(b1), e.zs + 0.5], [X(a1), e.zs + 0.5]], schatten)); // Schräge unter einer höheren Traufe
+      if (cn > 0.05 && e.hebt) zeig(t + 0.04, flaeche([[X(e.A), e.oa], [X(e.B), e.ob], [X(b1), e.zsb + 0.5], [X(a1), e.zsa + 0.5]], schatten)); // Schräge unter einer höheren Traufe
     }
   }
   if (K) { const f = K.T.flaechen.find((q) => tief.has(q) && innen([K.x, K.y], q.P[0])), b = Math.abs(R.u[0]) > 0.5 ? K.b : K.t, x = X([K.x, K.y]); zeig(f ? tief.get(f) + 0.01 : T([K.x, K.y]), flaeche([[x - b / 2, K.zu], [x + b / 2, K.zu], [x + b / 2, K.hoch], [x - b / 2, K.hoch]], dachF, 'stroke="rgba(0,0,0,.35)" stroke-width=".3"')); }

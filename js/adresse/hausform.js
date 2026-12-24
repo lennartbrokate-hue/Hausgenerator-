@@ -5,7 +5,7 @@
 // Gauben, Dachüberstand, Kniestock), wird nach Erfahrungswerten ergänzt und lässt sich danach ändern. Passt keine Form aus
 // dem Baukasten gut genug, gehen Grundriss und Dachflächen unverändert ins Modell (echtDaten).
 import { normalize, SEITENFOLGE, NEIGUNG } from '../params.js';
-import { bauplan, wert } from '../haus/plan.js';
+import { bauplan, nebenbau, wert } from '../haus/plan.js';
 import { hoehe, kanten, kantenkarte } from '../haus/dachflaechen.js';
 import { drin, kastenVon } from '../haus/vieleck.js';
 import { dachnetz } from './dachnetz.js';
@@ -159,6 +159,21 @@ export function nebenAngaben(A, vorn, haupt, hauptVorn, an = '', brand = '', { h
   if (echt) Object.assign(o, { l: r2(echt.l), b: r2(echt.b), echt: { ...echt.echt, hang: eigen } });
   if (art === 'haus') return { ...o, g: q.haus.g, gh: q.haus.gh, sh: q.haus.sh, ks: q.haus.ks, dach: q.dach, n: q.achsen, tuer: 'v', anbauten: echt ? [] : q.anbauten };
   const d = q.dach, form = ['flach', 'pult', 'sattel', 'walm'].includes(d.form) ? d.form : d.form === 'zelt' ? 'walm' : 'sattel'; return { ...o, h: r1(klemm(A.dach.traufe - rasenhoehe(o.l, o.b, eigen) - (form === 'flach' ? 0.25 : 0.1), 1.9, 5)), dach: { ...d, form, ueber: form === 'flach' ? 0.1 : 0.15, deckung: form === 'flach' ? 'glatt' : d.deckung } };
+}
+
+/**
+ * Haustüren dorthin setzen, wo auf der Vorderseite wirklich Platz ist; hat sie nirgends Platz (Garage über die ganze Breite,
+ * Dach bis auf den Boden), kommt sie an die nächste Seite. p: geprüfte Angaben, nur die Häuser bekommen eine Tür.
+ */
+export function mitHaustuer(p) {
+  const q = JSON.parse(JSON.stringify(p)), setze = (S, baue) => {
+    for (const [s, x] of [['v', 0.5], ['r', 0.15], ['l', 0.85], ['h', 0.5]]) {
+      for (const t of SEITENFOLGE) S[t].tuer = t === s ? x : null;
+      for (let i = 0; i < 2; i++) { const P = baue(), o = P.auto(s).find((t) => t.a === 'tuer'); if (!o) break; S[s].tuer = o.x; if (P.waende.some((w) => w.haupt && w.seite === s && w.oeffnungen.some((t) => t.a === 'tuer'))) return; } // am Hang zählt die Höhe vor der Tür, deshalb an der neuen Stelle noch einmal
+    } for (const t of SEITENFOLGE) S[t].tuer = t === 'v' ? 0.5 : null;
+  }, f = q.fassung, leer = { ...q, neben: [], fassung: undefined, gauben: [], dachfenster: [], balkone: [] };
+  setze(q.seiten, () => bauplan({ ...leer, seiten: q.seiten })); if (f) setze(f.seiten, () => bauplan({ ...leer, haus: f.haus, dach: f.dach, anbauten: f.anbauten, seiten: f.seiten }));
+  if (q.neben.some((n) => n.art === 'haus')) { const { k } = bauplan(q); q.neben.forEach((n, i) => { if (n.art === 'haus') setze(n.seiten, () => nebenbau(q, n, k, i, '')); }); } return normalize(q);
 }
 
 // ---------------------------------------------------------------------------

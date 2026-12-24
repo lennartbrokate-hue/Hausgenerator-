@@ -21,18 +21,32 @@ async function hole(url, { zeit = 30000, init } = {}) {
 const memo = new Map();
 const json = (url) => { if (!memo.has(url)) { const p = hole(url).then((r) => r.text()).then(JSON.parse); p.catch(() => memo.delete(url)); memo.set(url, p); } return memo.get(url); };
 
-/** Adresse über Nominatim suchen: [{ text, lat, lon, genau, strasse }]. Nur auf Knopfdruck, nie beim Tippen (Nutzungsregeln). */
+const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let zuletzt = 0; // Nominatim erlaubt höchstens eine Anfrage je Sekunde
+async function nominatim(frage) {
+  await warte(Math.max(0, zuletzt + 1100 - Date.now())); zuletzt = Date.now(); const r = await hole(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: 'jsonv2', countrycodes: 'de', 'accept-language': 'de', ...frage })}`, { init: { headers: { Accept: 'application/json' } }, zeit: 15000 }); return r.json();
+}
+/** Adresse über Nominatim suchen: [{ text, lat, lon, genau, strasse, ort }]. Nur auf Knopfdruck, nie beim Tippen (Nutzungsregeln). */
 export async function adresse(q) {
-  const r = await hole(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=de&accept-language=de&q=${encodeURIComponent(q)}`, { init: { headers: { Accept: 'application/json' } }, zeit: 15000 });
-  const L = await r.json();
-  return L.map((o) => { const a = o.address || {}, ort = a.city || a.town || a.village || a.municipality || a.hamlet || '', kurz = [[a.road || a.pedestrian || a.hamlet, a.house_number].filter(Boolean).join(' '), [a.postcode, ort].filter(Boolean).join(' ')].filter(Boolean).join(', '); return { text: kurz || o.display_name, lat: +o.lat, lon: +o.lon, genau: !!a.house_number, strasse: a.road || '', nummer: a.house_number || '' }; }).filter((o, i, A) => A.findIndex((x) => x.text === o.text) === i);
+  const L = await nominatim({ q, addressdetails: 1, limit: 5 });
+  return L.map((o) => { const a = o.address || {}, ort = a.city || a.town || a.village || a.municipality || a.hamlet || '', kurz = [[a.road || a.pedestrian || a.hamlet, a.house_number].filter(Boolean).join(' '), [a.postcode, ort].filter(Boolean).join(' ')].filter(Boolean).join(', '); return { text: kurz || o.display_name, lat: +o.lat, lon: +o.lon, genau: !!a.house_number, strasse: a.road || a.pedestrian || '', nummer: a.house_number || '', ort }; }).filter((o, i, A) => A.findIndex((x) => x.text === o.text) === i);
 }
 
-/** Straßen in der Nähe, damit man sich auf dem Lageplan zurechtfindet. Klappt es nicht, geht es ohne. */
-export async function strassen(lat, lon, m = 60) {
-  const q = `[out:json][timeout:8];way(around:${m},${lat.toFixed(6)},${lon.toFixed(6)})[highway][highway!~"^(steps|proposed|construction)$"];out tags geom;`;
-  for (const url of STRASSEN) { try { const r = await hole(url, { zeit: 9000, init: { method: 'POST', body: new URLSearchParams({ data: q }) } }), j = await r.json(); return (j.elements || []).filter((e) => e.geometry).map((e) => ({ name: (e.tags || {}).name || '', art: (e.tags || {}).highway, P: e.geometry.map((g) => [g.lat, g.lon]) })); } catch (e) { /* nächster Server */ } }
-  return [];
+/**
+ * Straßen rund um eine Adresse o: Zur eigenen zeigt die Haustür, die übrigen helfen beim Zurechtfinden. Der zweite Server wird
+ * erst gefragt, wenn der erste nach 2,5 s nichts geliefert hat. Antwortet nach 4 s noch keiner, kommt wenigstens der Verlauf der
+ * eigenen Straße aus der Adresssuche. da(Straßen) wird aufgerufen, sobald etwas da ist, auch zweimal; mit einer leeren Liste,
+ * wenn gar nichts kommt.
+ */
+export async function strassen(o, da, m = 90) {
+  let voll = false, etwas = false; const q = `[out:json][timeout:12];way(around:${m},${o.lat.toFixed(6)},${o.lon.toFixed(6)})[highway][highway!~"^(steps|proposed|construction)$"];out tags geom;`;
+  const eine = async (url) => { const r = await hole(url, { zeit: 14000, init: { method: 'POST', body: new URLSearchParams({ data: q }) } }), L = ((await r.json()).elements || []).filter((e) => e.geometry).map((e) => ({ name: (e.tags || {}).name || '', art: (e.tags || {}).highway, P: e.geometry.map((g) => [g.lat, g.lon]) })); if (!L.length) throw new Error('keine Straßen'); voll = true; return L; };
+  const erste = eine(STRASSEN[0]), zweite = Promise.race([warte(2500), erste.catch(() => {})]).then(() => { if (voll) throw new Error('nicht mehr nötig'); return eine(STRASSEN[1]); }), beide = Promise.any([erste, zweite]).then((L) => { da(L); return true; }, () => false);
+  await Promise.race([warte(4000), beide]); if (!voll && o.strasse) {
+    const w = 0.009, L = await nominatim({ q: [o.strasse, o.ort].filter(Boolean).join(', '), polygon_geojson: 1, dedupe: 0, limit: 40, bounded: 1, viewbox: [o.lon - w * 1.6, o.lat - w, o.lon + w * 1.6, o.lat + w].map((v) => v.toFixed(5)).join() }).catch(() => []);
+    const S = L.filter((x) => (x.category || x.class) === 'highway' && x.geojson && x.geojson.type === 'LineString').map((x) => ({ name: o.strasse, art: x.type, P: x.geojson.coordinates.map(([lo, la]) => [la, lo]) })); if (S.length && !voll) { etwas = true; da(S); }
+  }
+  if (!(await beide) && !etwas) da([]);
 }
 
 /** Gebäude im Umkreis von m Metern: [{ id, base, faces }], faces = Dachflächen aus Ringen [Breite, Länge, Höhe, …]. */

@@ -77,6 +77,16 @@ button { cursor: pointer; touch-action: manipulation; }
 .was b { min-width: 0; color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .was span { white-space: nowrap; }
 
+/* Welches Gebäude? */
+.bauwahl { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 0 8px 22px; border-bottom: 1px solid var(--line); background: var(--marine-t); }
+.bauwahl > span { flex: none; font-weight: 600; font-size: 14px; color: var(--marine); }
+.chips { position: relative; display: flex; flex: 1; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 1px 22px 1px 0; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { flex: none; min-height: 40px; padding: 0 15px; border: 1.5px solid #b9c4e6; border-radius: 20px; background: var(--sheet); color: var(--marine); font-weight: 600; font-size: 14.5px; white-space: nowrap; }
+.chips button:hover { border-color: var(--marine); }
+.chips button[aria-pressed="true"] { border-color: var(--marine); background: var(--marine); color: #fff; }
+.wem { flex: none; padding: 3px 9px; border-radius: 11px; background: var(--marine); color: #fff; font: 600 12.5px/1.25 var(--font); }
+
 /* Schritte */
 .step { border-bottom: 1px solid var(--line-2); }
 .step > summary { display: flex; align-items: center; gap: 10px; min-height: 54px; cursor: pointer; list-style: none; }
@@ -93,6 +103,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .hint:empty { display: none; }
+.achtung { color: var(--bad); font-weight: 600; }
 .hint button.link { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 #fassung { margin: 0 0 12px; }
 
@@ -192,6 +203,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .lageplan .g.dazu { fill: #6d83c6; stroke: var(--marine); }
 .lageplan .str { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; }
 .lageplan text { font: 500 2.1px var(--font); fill: #7a7468; }
+.lageplan .nr { font-weight: 700; fill: #fff; pointer-events: none; }
 .lageplan .pfeil { fill: #fff; stroke: var(--marine); stroke-width: .3; cursor: pointer; }
 .lageplan .pfeil.an { fill: var(--glut); }
 .lageplan .plantext { padding: 9px 12px; background: var(--sheet); border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
@@ -219,6 +231,7 @@ button { cursor: pointer; touch-action: manipulation; }
   .werkstatt { display: block; height: auto; }
   .buehne { position: sticky; top: 0; z-index: 20; height: 44vh; height: 44svh; min-height: 270px; box-shadow: 0 2px 8px rgba(22, 32, 42, .12); }
   .leiste { border-left: 0; }
+  .bauwahl { position: sticky; z-index: 19; top: max(44vh, 270px); top: max(44svh, 270px); padding-left: 16px; } .chips { flex-wrap: nowrap; padding-right: 16px; overflow-x: auto; overscroll-behavior-x: contain; }
   .leiste-inhalt { overflow: visible; padding: 4px 16px 128px; }
   .streifen { margin: 0 -16px 6px; padding: 2px 16px 8px; scroll-padding-left: 16px; }
   .leiste-fuss { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 6px 12px calc(9px + env(safe-area-inset-bottom)); gap: 5px 10px; box-shadow: 0 -4px 16px rgba(22, 32, 42, .1); }
@@ -227,7 +240,8 @@ button { cursor: pointer; touch-action: manipulation; }
   .buehne-werkzeug { right: 9px; bottom: 9px; }
   .spulenliste { left: 9px; bottom: 9px; padding: 6px 9px; font-size: 12px; gap: 1px; }
   .rechnet { top: 58px; }
-  .step > summary, .suche { scroll-margin-top: calc(44svh + 4px); }
+  .step > summary, .suche { scroll-margin-top: calc(max(44svh, 270px) + 4px); }
+  .mehrere .step > summary, .mehrere .suche { scroll-margin-top: calc(max(44svh, 270px) + 62px); }
 }
 @media (max-width: 480px) {
   .marke b { display: none; }
@@ -246,11 +260,12 @@ button { cursor: pointer; touch-action: manipulation; }
   .werkstatt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 48%); height: calc(100vh - var(--kopf)); height: calc(100dvh - var(--kopf)); }
   .buehne { position: relative; height: auto; min-height: 0; box-shadow: none; }
   .leiste { border-left: 1px solid var(--line); }
+  .bauwahl { position: static; padding: 5px 0 5px 14px; } .chips { padding-right: 14px; }
   .leiste-inhalt { overflow-y: auto; padding: 2px 14px 16px; }
   .leiste-fuss { position: static; box-shadow: none; padding: 7px 12px; }
   .spulenliste { display: none; }
   .was { display: none; }
   .leiste-fuss .btn { flex: 1; min-height: 44px; }
-  .step > summary, .suche { scroll-margin-top: 0; }
+  .step > summary, .suche, .mehrere .step > summary, .mehrere .suche { scroll-margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: 2s !important; } }

@@ -6,7 +6,7 @@
 // trägt das höhere Teil eine eigene Wand über das Dach des niedrigeren hinaus.
 import { DRUCK as D, SEITENFOLGE, SEITEN, OEFFNUNGEN, GAUBEN } from '../params.js';
 import { hoehe, kanten, kantenkarte, dachteile, verkette } from './dachflaechen.js';
-import { inhalt, drin, zumRand, innerster, kastenVon, konvex, flaechenmitte } from './vieleck.js';
+import { inhalt, drin, zumRand, zurStrecke, innerster, kastenVon, konvex, flaechenmitte } from './vieleck.js';
 import { rahmen, ort, wandhoehe } from './plan.js';
 import { fensterMasse, MIN_B, MIN_H } from './fenstermasse.js';
 import { zuNah } from './lage.js';
@@ -16,6 +16,7 @@ const W = D.wand, S = D.dachSpiel, RAD = Math.PI / 180;
 export const Q40 = Math.tan(40 * RAD); // flachste Neigung, unter der Decken ohne Stützen frei gedruckt werden
 export const PLATTE = 3.0; // Dicke der Dachplatten
 export const LUFT_STUFE = 0.3; // Luft zwischen einem Dach und der höheren Wand daneben
+const HOCH = 2.2, KANTE = 1.4; // Überstand und Dicke der Dachkante an höheren Traufen
 const klemm = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi)), skal = (a, b) => a[0] * b[0] + a[1] * b[1], kreuz = (a, b) => a[0] * b[1] - a[1] * b[0], plus = (p, a, u, b = 0, v = [0, 0]) => [p[0] + a * u[0] + b * v[0], p[1] + a * u[1] + b * v[1]];
 const tiefer = (H, t) => H * Math.hypot(1, t); // senkrechte Dicke einer Dachhaut H bei der Steigung t
 
@@ -44,7 +45,7 @@ function zeltBei({ p, q, zp, zq }, x, y) {
  * der Raum bis unter die Dachhaut. Unter flachen steigt er in Zelten mit 40° bis zu First, Grat oder Kehle (f.gruppe).
  */
 export function deckeBei(T, x, y) {
-  const f = T.flaechen.find((g) => drin([x, y], g.P)); if (!f) return -Infinity; const u = hoehe(f.e, [x, y]) - tiefer(T.H, f.t); if (f.gruppe < 0) return u; let z = -Infinity; for (const q of T.zelte) if (q.gruppe === f.gruppe) z = Math.max(z, zeltBei(q, x, y)); return Math.min(u, z);
+  const f = T.flaechen.find((g) => drin([x, y], g.P)); if (!f) return -Infinity; const u = hoehe(f.e, [x, y]) - tiefer(T.H, f.t); if (f.gruppe < 0) return u; let z = -Infinity; for (const q of f.zelte) z = Math.max(z, zeltBei(q, x, y)); return Math.min(u, z);
 }
 /** Höchster Punkt der Dächer an einer Stelle (ohne Überstände); null außerhalb des Hauses. */
 export function dachBei(E, x, y) { for (const T of E.teile) for (const f of T.flaechen) if (drin([x, y], f.P)) return hoehe(f.e, [x, y]); return null; }
@@ -53,30 +54,57 @@ const schnitt = (p, u, q, v) => { const c = kreuz(u, v); return Math.abs(c) < 1e
 /**
  * Springt eine Wand unter derselben Dachfläche ein Stück zurück (Eingang, Loggia), läuft das Dach in echt gerade darüber
  * hinweg. Die amtlichen Daten schneiden es dort aus. Hier wird es wieder ergänzt: decken = zusätzliche Dachflächen,
- * virtuell = Traufen ohne Wand darunter.
+ * virtuell = Traufen ohne Wand darunter. Das geht nur an der tiefsten Traufe, die auf dem Druckbett steht. Steile Dächer sind
+ * dort unten offen (Wände bis unter die Dachhaut), flache unten geschlossen, deshalb nur bei kleinen Rücksprüngen.
  */
-function ruecksprunge(T, k) {
-  T.decken = []; T.virtuell = []; const eck = (a, b) => (a && b ? kreuz(a.u, b.u) : 0), tief = (d, l) => d < 0.9 * k || (d < 2.2 * k && l < 5.5 * k), abstand = (e, p) => skal([p[0] - e.A[0], p[1] - e.A[1]], e.n), dazu = (f, A, B, art) => { const len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (len < 0.3) return; const u = [(B[0] - A[0]) / len, (B[1] - A[1]) / len]; T.virtuell.push({ A, B, u, n: [u[1], -u[0]], len, f, art, za: hoehe(f.e, A), zb: hoehe(f.e, B) }); };
+function ruecksprunge(T, k, o) {
+  const unten = Math.min(...T.rand.filter((e) => e.art === 'traufe').map((e) => (e.za + e.zb) / 2 - o * e.gi)), basis = (e) => (e.za + e.zb) / 2 - o * e.gi < unten + 1.5, offen = (f) => f.t >= Q40 - 0.02;
+  T.decken = []; T.virtuell = []; const eck = (a, b) => (a && b ? kreuz(a.u, b.u) : 0), tief = (d, l, f) => (offen(f) ? d < 0.9 * k || (d < 2.2 * k && l < 5.5 * k) : d < Math.min(0.9, 0.5 / f.t) * k), abstand = (e, p) => skal([p[0] - e.A[0], p[1] - e.A[1]], e.n), dazu = (f, A, B, art) => { const len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (len < 0.3) return; const u = [(B[0] - A[0]) / len, (B[1] - A[1]) / len]; T.virtuell.push({ A, B, u, n: [u[1], -u[0]], len, f, art, za: hoehe(f.e, A), zb: hoehe(f.e, B) }); };
   const frei = (e) => e && e.aussen && !e.brand && !e.deckt;
   for (const e of T.rand) {
-    if (e.art !== 'traufe' || !frei(e)) continue;
+    if (e.art !== 'traufe' || !frei(e) || !basis(e)) continue;
     { const s1 = e.nach, r = s1 && s1.nach, s2 = r && r.nach; // rechts von der Traufe geht es zurück
       if (frei(s1) && frei(r) && s1.f === e.f && r.f === e.f && r.art === 'traufe' && eck(e, s1) > 0.8 && eck(s1, r) < -0.8 && skal(e.u, r.u) > 0.98 && s2) {
-        const d = -abstand(e, r.A); if (d > 0.05 * k && tief(d, r.len)) {
-          const e2 = s2.nach; if (frei(s2) && s2.f === e.f && e2 && e2.f === e.f && e2.art === 'traufe' && eck(r, s2) < -0.8 && eck(s2, e2) > 0.8 && Math.abs(abstand(e, e2.A)) < 0.08 * k) { T.decken.push({ f: e.f, Q: [e.B, e2.A, r.B, r.A] }); dazu(e.f, e.B, e2.A, 'traufe'); for (const q of [s1, r, s2]) q.deckt = true; }
-          else if (eck(r, s2) > 0.6) { const X = schnitt(e.A, e.u, s2.A, s2.u); if (X && skal([X[0] - e.B[0], X[1] - e.B[1]], e.u) > 0) { T.decken.push({ f: e.f, Q: [e.B, X, r.B, r.A] }); dazu(e.f, e.B, X, 'traufe'); dazu(e.f, X, r.B, 'giebel'); for (const q of [s1, r]) q.deckt = true; } }
+        const d = -abstand(e, r.A); if (d > 0.05 * k && tief(d, r.len, e.f)) {
+          const e2 = s2.nach; if (frei(s2) && s2.f === e.f && e2 && e2.f === e.f && e2.art === 'traufe' && eck(r, s2) < -0.8 && eck(s2, e2) > 0.8 && Math.abs(abstand(e, e2.A)) < 0.08 * k) { T.decken.push({ f: e.f, Q: [e.B, e2.A, r.B, r.A], offen: offen(e.f) }); dazu(e.f, e.B, e2.A, 'traufe'); for (const q of [s1, r, s2]) q.deckt = true; }
+          else if (eck(r, s2) > 0.6) { const X = schnitt(e.A, e.u, s2.A, s2.u); if (X && skal([X[0] - e.B[0], X[1] - e.B[1]], e.u) > 0) { T.decken.push({ f: e.f, Q: [e.B, X, r.B, r.A], offen: offen(e.f) }); dazu(e.f, e.B, X, 'traufe'); dazu(e.f, X, r.B, 'giebel'); for (const q of [s1, r]) q.deckt = true; } }
         }
       } }
     { const s1 = e.vor, r = s1 && s1.vor, s0 = r && r.vor; // links davon
       if (frei(e) && frei(s1) && frei(r) && s1.f === e.f && r.f === e.f && r.art === 'traufe' && eck(s1, e) > 0.8 && eck(r, s1) < -0.8 && skal(e.u, r.u) > 0.98 && s0 && eck(s0, r) > 0.6) {
-        const d = -abstand(e, r.B), X = schnitt(e.A, e.u, s0.A, s0.u); if (d > 0.05 * k && tief(d, r.len) && X && skal([e.A[0] - X[0], e.A[1] - X[1]], e.u) > 0) { T.decken.push({ f: e.f, Q: [X, e.A, r.B, r.A] }); dazu(e.f, X, e.A, 'traufe'); dazu(e.f, r.A, X, 'giebel'); for (const q of [s1, r]) q.deckt = true; }
+        const d = -abstand(e, r.B), X = schnitt(e.A, e.u, s0.A, s0.u); if (d > 0.05 * k && tief(d, r.len, e.f) && X && skal([e.A[0] - X[0], e.A[1] - X[1]], e.u) > 0) { T.decken.push({ f: e.f, Q: [X, e.A, r.B, r.A], offen: offen(e.f) }); dazu(e.f, X, e.A, 'traufe'); dazu(e.f, r.A, X, 'giebel'); for (const q of [s1, r]) q.deckt = true; }
       } }
   }
   for (const e of T.rand) {
-    if (e.deckt) { e.art = 'unter'; continue; }
-    // Abgeschnittene Hausecke: Die Dachkante bleibt waagerecht wie an der Traufe daneben
+    if (e.deckt) { e.art = 'unter'; e.offen = offen(e.f); continue; }
+    // Leicht schräge Traufe (abgeschnittene Hausecke, schiefer Grundriss): wie eine hohe Traufe, aber mit steigender Kante
     if (e.art === 'giebel' && e.gi > 0.5 * e.f.t && Math.abs(e.gu) * e.len < Math.max(8, 0.9 * k)) { e.art = 'traufe'; e.schief = true; }
   }
+}
+
+/**
+ * Stufen mitten in einem Dach: Die Seite eines Flügels ragt aus der Dachfläche daneben heraus. Dort steht eine Wand wie am
+ * Dachrand (T.innen), die tiefere Fläche stößt mit etwas Luft daran (T.senke). Diese Wände hängen an einer Außenwand (fest: an
+ * welchem Ende). Niedrige Absätze und Stufen ohne Verbindung nach außen bleiben ein Teil des Dachs.
+ */
+function stufenwaende(T, k) {
+  T.innen = []; T.senke = []; const K = [], drehung = (p, q) => Math.atan2(kreuz(p.u, q.u), skal(p.u, q.u)), linkste = (L, f) => L.reduce((p, q) => (!p || f(q) > f(p) ? q : p), null);
+  for (const g of T.grate) {
+    if (g.art !== 'stufe') continue; const um = g.hoch !== g.f, f = g.hoch, tief = um ? g.f : g.g, [a, b, A, B] = um ? [g.b, g.a, g.B, g.A] : [g.a, g.b, g.A, g.B], u = um ? [-g.u[0], -g.u[1]] : g.u, n = [u[1], -u[0]], za = hoehe(f.e, A), zb = hoehe(f.e, B), ua = hoehe(tief.e, A), ub = hoehe(tief.e, B);
+    if (Math.min(za - ua, zb - ub) < -0.1 * k || g.len < 4) continue;
+    const kante = (e, r) => { const gu = e.e[0] * r.u[0] + e.e[1] * r.u[1], gi = -(e.e[0] * r.n[0] + e.e[1] * r.n[1]); return { ...r, f: e, gu, gi }; }, o = kante(f, { a, b, A, B, u, n, len: g.len, za, zb, ua, ub, j: tief.i, tief, nb: T.nr, innen: true, aussen: false, brand: false, g });
+    o.art = Math.abs(o.gu) <= 0.02 ? (o.gi > 0.02 ? 'traufe' : o.gi < -0.02 ? 'hoch' : 'flach') : 'giebel'; if (o.art === 'giebel' && o.gi > 0.5 * f.t && Math.abs(o.gu) * o.len < Math.max(8, 0.9 * k)) { o.art = 'traufe'; o.schief = true; }
+    if (Math.max(za - ua, zb - ub) < (o.art === 'traufe' ? 0.8 : 0.6) * k) continue; // davon wäre unter dem Dachrand nichts zu sehen
+    o.unten = kante(tief, { a: b, b: a, A: B, B: A, u: [-u[0], -u[1]], n: [-n[0], -n[1]], len: g.len, za: ub, zb: ua, j: f.i, nb: T.nr, innen: true, aussen: false, brand: false, art: 'wand', d: -LUFT_STUFE, oben: o }); K.push(o);
+  }
+  if (!K.length) return; const am = (v) => T.rand.some((e) => e.a === v || e.b === v); for (const e of K) e.fest = (am(e.a) ? 'a' : '') + (am(e.b) ? 'b' : '');
+  for (let neu = true; neu;) { neu = false; for (const x of K) for (const y of K) if (x !== y && x.b === y.a) { if (x.fest === 'a' && !y.fest) { y.fest = 'a'; y.halt = x; neu = true; } if (y.fest === 'b' && !x.fest) { x.fest = 'b'; x.halt = y; neu = true; } } }
+  T.innen = K.filter((e) => e.fest); T.senke = T.innen.map((e) => e.unten);
+  const an = (e, vorn) => { // Nachbarn an den Enden: Das hohe und das tiefe Dach haben dort je ihren eigenen Rand
+    const v = vorn ? e.a : e.b, L = [...T.innen, ...T.senke].filter((x) => x !== e && x !== e.unten && x !== e.oben), rand = T.rand.filter((x) => (vorn ? x.b : x.a) === v), S1 = L.filter((x) => (vorn ? x.b : x.a) === v), q = linkste([...rand, ...S1], (x) => (vorn ? drehung(x, e) : drehung(e, x))); return q;
+  };
+  for (const e of [...T.innen, ...T.senke]) { const v = an(e, true), h = an(e, false); if (v) { e.vor = v; if (!v.innen) v.nach = e; } if (h) { e.nach = h; if (!h.innen) h.vor = e; } }
+  for (const e of T.innen) e.g.wand = true;
 }
 
 /** Dachteile mit Randkanten, Traufhöhen und Überständen. o: Dachüberstand (mm); nachbar(A, B, z): Länge, auf der dort ein Nachbarhaus bis über die Höhe z reicht. */
@@ -100,38 +128,49 @@ function dachplan1(N, { k, o, deckung, nachbar = () => 0 }, ohne) {
       const gu = f.e[0] * u[0] + f.e[1] * u[1], gi = -(f.e[0] * n[0] + f.e[1] * n[1]), unter = j != null && hoehe(f.e, m) < hoehe(N.F[j].e, m), brand = j == null ? nachbar(A, B, Math.min(hoehe(f.e, A), hoehe(f.e, B)) - 4) : 0;
       T.rand.push({ a, b, A, B, u, n, len, f, j, nb: j == null ? null : nr[j], gu, gi, za: hoehe(f.e, A), zb: hoehe(f.e, B), brand: brand > 0.3 * k, aussen: j == null, art: unter ? 'wand' : Math.abs(gu) <= 0.02 ? (gi > 0.02 ? 'traufe' : gi < -0.02 ? 'hoch' : 'flach') : 'giebel' });
     }
-    T.ringe = ordne((verkette(T.rand.map((e) => [e.a, e.b]), N.V) || []).map((r) => r.map((v) => N.V[v]))); for (const e of T.rand) { const L = T.rand.filter((q) => q.a === e.b); e.nach = L.length > 1 ? L.reduce((p, q) => (Math.atan2(kreuz(e.u, q.u), skal(e.u, q.u)) > Math.atan2(kreuz(e.u, p.u), skal(e.u, p.u)) ? q : p)) : L[0]; if (e.nach) e.nach.vor = e; } for (let neu = true; neu;) { neu = false; for (const e of T.rand) if (e.nach && e.brand !== e.nach.brand && e.aussen && e.nach.aussen && skal(e.u, e.nach.u) > 0.99) { e.brand = e.nach.brand = true; neu = true; } } // in einer Flucht überall ohne Überstand
+    T.ringe = ordne((verkette(T.rand.map((e) => [e.a, e.b]), N.V) || []).map((r) => r.map((v) => N.V[v]))); for (const e of T.rand) { const L = T.rand.filter((q) => q.a === e.b && !q.vor); e.nach = L.length > 1 ? L.reduce((p, q) => (Math.atan2(kreuz(e.u, q.u), skal(e.u, q.u)) > Math.atan2(kreuz(e.u, p.u), skal(e.u, p.u)) ? q : p)) : L[0]; if (e.nach) e.nach.vor = e; } for (let neu = true; neu;) { neu = false; for (const e of T.rand) if (e.nach && e.brand !== e.nach.brand && e.aussen && e.nach.aussen && skal(e.u, e.nach.u) > 0.99) { e.brand = e.nach.brand = true; neu = true; } } // in einer Flucht überall ohne Überstand
     T.oben = Math.max(...flaechen.flatMap((f) => f.P[0].map((p) => hoehe(f.e, p)))); T.flaeche = T.ringe.reduce((s, r) => s + inhalt(r), 0); return T;
   });
-  for (const T of teile) if (T.typ === 'kappe') ruecksprunge(T, k);
+  for (const T of teile) if (T.typ === 'kappe') { ruecksprunge(T, k, o); stufenwaende(T, k); }
   const E = { N, teile, nr };
-  // Bleibt unter einem Überstand (Tiefe d) genug Luft über den niedrigeren Dächern daneben? unten(x, y): seine Unterseite
-  const freiUeber = (T, e, d, unten) => { for (let s = -d; s <= e.len + d + 1e-6; s += Math.max(1, (e.len + 2 * d) / 40)) for (let w = 0.4; w <= d + 0.8; w += 0.9) { const [x, y] = plus(e.A, s, e.u, w, e.n); for (const T2 of teile) if (T2 !== T) for (const f of T2.flaechen) if (drin([x, y], f.P) && hoehe(f.e, [x, y]) + 1.0 > unten(x, y)) return false; } return true; };
+  // Bleibt unter einem Überstand (Tiefe d) genug Luft über den niedrigeren Dächern daneben? unten(x, y): seine Unterseite. An
+  // einer Außenkante liegt daneben höchstens ein Dach hinter einem schmalen Spalt; an ihren Enden darf eine Wand quer stehen
+  const freiUeber = (T, e, d, unten) => { const frei = e.nb == null, r = frei ? -d - 0.8 : d; if (teile.length < 2) return true; for (let s = -r; s <= e.len + r + 1e-6; s += Math.max(1, (e.len + 2 * r) / 40)) for (let w = frei ? 0.1 : 0.4; w <= d + (frei ? 0.4 : 0.8); w += frei ? 0.5 : 0.9) { const [x, y] = plus(e.A, s, e.u, w, e.n); for (const T2 of teile) if (T2 !== T) for (const f of T2.flaechen) if (drin([x, y], f.P) && hoehe(f.e, [x, y]) + 1.0 > unten(x, y)) return false; } return true; };
   for (const T of teile) {
     if (T.typ === 'platte') { // liegend gedruckt, Überstand rundum
       const f = T.flaechen[0], flach = f.t < 1e-6, oT = flach ? Math.min(o, 0.14 * k) : o, dz = tiefer(PLATTE, f.t); T.p = Math.atan(f.t) / RAD; T.o = oT; T.deckung = flach ? 'glatt' : deckung; T.dz = dz;
-      for (const e of T.rand) { e.d = e.art === 'wand' ? -LUFT_STUFE - (e.gi < 0 ? 0 : 0) - Math.max(0, e.gi) * PLATTE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : oT; if (e.nb != null && e.art !== 'wand' && !freiUeber(T, e, oT, (x, y) => hoehe(f.e, [x, y]) - dz)) e.d = -Math.max(0, e.gi) * PLATTE / Math.hypot(1, f.t); e.oa = e.za - dz; e.ob = e.zb - dz; }
+      for (const e of T.rand) { e.d = e.art === 'wand' ? -LUFT_STUFE - Math.max(0, e.gi) * PLATTE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : oT; if (e.art !== 'wand' && (e.nb != null || e.d > 0) && !freiUeber(T, e, oT, (x, y) => hoehe(f.e, [x, y]) - dz)) e.d = -Math.max(0, e.gi) * PLATTE / Math.hypot(1, f.t); e.oa = e.za - dz; e.ob = e.zb - dz; }
       T.zB = Math.min(...T.rand.map((e) => Math.min(e.oa, e.ob))); continue;
     }
-    T.o = o; T.zelte = [];
-    // Giebel: Überstand nur bei steilen Dächern, sonst steht die Wand bündig bis über die Ziegel; gleich für alle Kanten einer Giebelwand
-    const giebel = T.rand.filter((e) => e.art === 'giebel' || e.art === 'hoch'); for (const e of giebel) e.steil = e.art === 'giebel' && (e.brand ? e.f.t >= Math.tan(22 * RAD) : e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) && o > 0.4); // am Nachbarhaus geht die Dachhaut bis an die Außenseite der Wand durch, nur bei flachen Dächern bleibt sie als Brandwand sichtbar
+    T.o = o; T.zelte = []; const alle = [...T.rand, ...T.innen];
+    // Giebel: Überstand nur bei steilen Dächern, sonst steht die Wand bündig bis über die Ziegel; gleich für alle Kanten einer Giebelwand. Endet ein steiles Dach oben an einem anderen Dachteil, deckt es die Wand dort zu
+    const giebel = alle.filter((e) => e.art === 'giebel' || e.art === 'hoch'); for (const e of giebel) e.steil = e.art === 'hoch' ? e.nb != null && e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) : (e.brand ? e.f.t >= Math.tan(22 * RAD) : e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) && o > 0.4); // am Nachbarhaus geht die Dachhaut bis an die Außenseite der Wand durch, nur bei flachen Dächern bleibt sie als Brandwand sichtbar
     for (let i = 0; i < 3; i++) for (const e of giebel) for (const g of giebel) if (e !== g && (e.b === g.a || e.a === g.b) && skal(e.u, g.u) > 0.99 && !g.steil) e.steil = false;
-    for (const e of T.rand) e.d = e.art === 'wand' ? -LUFT_STUFE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : e.art === 'traufe' ? o : e.steil ? Math.max(1.2, o) : 0;
+    for (const e of alle) e.d = e.art === 'wand' ? -LUFT_STUFE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : e.art === 'traufe' ? o : e.steil && e.art !== 'hoch' ? Math.max(1.2, o) : 0;
+    for (const e of giebel) if (e.steil && e.d > 0 && e.gi > 0 && Math.abs(e.gu) < Math.tan((D.giebelAb - 0.6) * RAD)) e.d = 0; // fällt das Dach dort auch nach außen, hinge ein Überstand beim Drucken in der Luft
     const traufen = T.rand.filter((e) => e.art === 'traufe' && !e.schief), tief = () => Math.min(...traufen.map((e) => (e.za + e.zb) / 2 - e.d * e.gi)); let c0 = 0;
+    // Höhere Traufen tragen beim Drucken einen Keil aus 40° unter sich: Damit er schlank bleibt, stehen sie nur wenig über
+    if (traufen.length) {
+      const z0 = tief(), kurz = alle.filter((e) => e.art === 'traufe' && e.d > HOCH && (e.schief || e.innen || (e.za + e.zb) / 2 - e.d * e.gi >= z0 + 1.5)); for (const e of kurz) e.d = HOCH;
+      for (const e of kurz) for (const s of ['vor', 'nach']) for (let q = e[s], i = 0; q && i++ < 9 && q.steil && q.d > HOCH && skal(q.u, e.u) > 0.99; q = q[s]) q.d = HOCH; // Krüppelwalm: in einer Flucht mit den Giebelkanten daneben
+    }
     const setze = () => { // Höhe des Druckbetts: tiefste Traufe
       const z0 = traufen.length ? tief() : Infinity, basis = traufen.filter((e) => (e.za + e.zb) / 2 - e.d * e.gi < z0 + 1.5); c0 = traufen.length ? Math.min(3.2, Math.max(deckung === 'reet' ? 2.4 : D.traufkante, D.federHoehe + 0.3 + 1.2 - Math.min(...basis.map((e) => (e.d + 0.7) * e.gi)))) : 2;
-      T.zB = Math.min(z0 - c0, ...T.rand.filter((e) => e.art !== 'traufe' && e.art !== 'unter').map((e) => Math.min(e.za, e.zb) - 2.0), ...T.grate.map((g) => Math.min(hoehe(g.f.e, g.A), hoehe(g.g.e, g.A), hoehe(g.f.e, g.B), hoehe(g.g.e, g.B)) - 3)); T.c0 = c0;
+      T.zB = Math.min(z0 - c0, ...T.rand.filter((e) => e.art !== 'traufe' && e.art !== 'unter').map((e) => Math.min(e.za, e.zb) - 2.0), ...alle.filter((e) => e.schief).map((e) => Math.min(e.za, e.zb) - e.d * e.gi - KANTE), ...T.grate.map((g) => Math.min(hoehe(g.f.e, g.A), hoehe(g.g.e, g.A), hoehe(g.f.e, g.B), hoehe(g.g.e, g.B)) - 3)); T.c0 = c0;
     };
-    setze(); let neu = false;
-    for (const e of T.rand) if (e.nb != null && e.art !== 'wand' && e.d > 0) { const zu = e.art === 'traufe' ? Math.max(T.zB, (e.za + e.zb) / 2 - e.d * e.gi - c0) : null; if (!freiUeber(T, e, e.d, (x, y) => (zu != null ? zu : hoehe(e.f.e, [x, y]) - tiefer(haut, e.f.t)))) { e.d = 0; neu = true; } }
-    if (neu) setze();
-    for (const e of T.rand) {
-      if (e.art === 'wand') continue; const z = (e.za + e.zb) / 2;
-      if (e.art === 'unter' || e.schief) { e.zs = T.zB; e.oa = e.ob = T.zB; continue; }
-      if (e.art === 'traufe') { e.zs = z - e.d * e.gi - c0; if (e.zs < T.zB + 1.5) e.zs = T.zB; e.hebt = e.zs > T.zB; const w = Math.max(T.zB, e.zs - e.d * Q40); e.oa = e.ob = e.hebt ? w : T.zB; e.schraeg = e.hebt && e.zs - (e.d + W) * Q40 > T.zB - W * Q40; continue; }
+    setze(); // Fällt ein Überstand weg, kann das ganze Dach tiefer rutschen: dann die übrigen noch einmal prüfen
+    for (let i = 0, neu = true; neu && i < 6; i++) { neu = false; for (const e of T.rand) if (e.art !== 'wand' && e.art !== 'unter' && e.d > 0) { // hohe Traufen haben unter sich einen Keil, der bis an die Wand reicht
+      const z = Math.min(e.za, e.zb) - e.d * e.gi, keil = z - c0 >= T.zB + 1.5, unten = e.art !== 'traufe' ? (x, y) => hoehe(e.f.e, [x, y]) - tiefer(haut, e.f.t) : keil ? (x, y) => z - KANTE - (e.d - klemm(skal([x - e.A[0], y - e.A[1]], e.n), 0, e.d)) * Q40 : () => Math.max(T.zB, z - c0); if (!freiUeber(T, e, e.d, unten)) { e.d = 0; neu = true; } }
+      if (neu) setze(); }
+    for (const e of alle) {
+      if (e.art === 'wand') continue;
+      if (e.art === 'unter' && !e.offen) { e.zs = T.zB; e.oa = e.ob = T.zB; continue; }
+      if (e.art === 'traufe') { // zsa, zsb: Unterkante der Dachkante an beiden Enden, bei schrägen Kanten verschieden
+        const z = (e.za + e.zb) / 2, fall = e.d * e.gi; let [za, zb] = e.schief ? [e.za - fall, e.zb - fall] : [z - fall, z - fall]; e.hebt = Math.min(za, zb) - c0 >= T.zB + 1.5 || (e.schief && Math.max(za, zb) - c0 >= T.zB + 1.5); const c = e.dick = e.hebt ? KANTE : c0; za -= c; zb -= c;
+        if (!e.hebt) { e.zs = e.zsa = e.zsb = e.oa = e.ob = T.zB; e.schraeg = false; continue; } const a = za - e.d * Q40, b = zb - e.d * Q40; Object.assign(e, { zsa: za, zsb: zb, zs: Math.min(za, zb), oa: Math.max(T.zB, a), ob: Math.max(T.zB, b), wa: a, wb: b, schraeg: Math.max(a, b) > T.zB }); if (a < T.zB !== b < T.zB) e.knick = (T.zB - a) / (b - a); continue;
+      }
       // Wand unter der Dachhaut (steil) oder bündig bis über die Ziegel; fällt das Dach quer zur Wand, zählt die ungünstigere Seite
-      const quer = e.gi * W, h = e.steil ? -tiefer(haut, e.f.t) + Math.min(0, quer) : 0.6 + Math.max(0, quer); e.ueber = e.steil; e.oa = Math.max(T.zB, e.za + h); e.ob = Math.max(T.zB, e.zb + h);
+      const quer = e.gi * W, h = e.steil || e.offen ? -tiefer(haut, e.f.t) + Math.min(0, quer) : 0.6 + Math.max(0, quer); e.ueber = e.steil; e.oa = Math.max(T.zB, e.za + h); e.ob = Math.max(T.zB, e.zb + h);
       if (e.oa === T.zB || e.ob === T.zB) { const a = e.za + h, b = e.zb + h; if (a < T.zB !== b < T.zB) e.knick = (T.zB - a) / (b - a); } // hier erreicht die Schräge die Traufhöhe
     }
     for (const v of T.virtuell) { const g = v.art === 'giebel' && T.rand.find((e) => e.f === v.f && e.art === 'giebel' && Math.abs(kreuz(e.u, v.u)) < 0.05 && Math.hypot(e.A[0] - v.B[0], e.A[1] - v.B[1], 0) * Math.hypot(e.B[0] - v.A[0], e.B[1] - v.A[1]) < 1); v.d = v.art === 'traufe' ? o : g ? g.d : 0; }
@@ -140,10 +179,14 @@ function dachplan1(N, { k, o, deckung, nachbar = () => 0 }, ohne) {
     for (let neu2 = true; neu2;) { neu2 = false; for (const { f, g } of glatt) if (f.gruppe >= 0 && g.gruppe >= 0 && f.gruppe !== g.gruppe) { const a = f.gruppe, b = g.gruppe; for (const x of T.flaechen) if (x.gruppe === a) x.gruppe = b; neu2 = true; } }
     const zelt = (gruppe, p, q, F) => T.zelte.push({ gruppe, p, q, zp: unterHaut(p, F), zq: unterHaut(q, F) });
     for (const k2 of glatt) { const { f, g, art, steig } = k2, F = [f, g], flache = F.filter((x) => x.gruppe >= 0); if (!flache.length || (art === 'kehle' && flache.length === 2 && Math.abs(steig) < 0.15)) continue; zelt(flache[0].gruppe, k2.A, k2.B, F); }
-    for (const e of T.rand) if (e.f.gruppe >= 0 && (e.art === 'hoch' || (e.art === 'wand' && Math.abs(e.gu) < 0.02 && e.gi < 0))) zelt(e.f.gruppe, e.A, e.B, [e.f]);
+    for (const e of [...alle, ...T.senke]) if (e.f.gruppe >= 0 && (e.art === 'hoch' || (e.art === 'wand' && Math.abs(e.gu) < 0.02 && e.gi < 0))) zelt(e.f.gruppe, e.A, e.B, [e.f]);
     for (const f of T.flaechen) if (f.gruppe >= 0) { const top = f.P[0].reduce((a, p) => (hoehe(f.e, p) > hoehe(f.e, a) ? p : a)), z = unterHaut(top, [f]); if (Math.max(-Infinity, ...T.zelte.filter((q) => q.gruppe === f.gruppe).map((q) => zeltBei(q, top[0], top[1]))) < z - 1.2) zelt(f.gruppe, top, top, [f]); }
     T.zelte = T.zelte.filter((z) => Math.max(z.zp, z.zq) > T.zB + 0.6);
+    // Neben einer Stufe reicht ein Zelt aus dem hohen Dach nicht unter das tiefe: Dort läge die Decke sonst zu flach
+    const stufig = T.grate.some((g) => g.art === 'stufe'), unterDach = (q, f) => f.P[0].every((A, i) => { const B = f.P[0][(i + 1) % f.P[0].length], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 1.5)); for (let j = 0; j < n; j++) { const x = A[0] + ((B[0] - A[0]) * j) / n, y = A[1] + ((B[1] - A[1]) * j) / n; if (zeltBei(q, x, y) > unterHaut([x, y], [f]) + 0.4) return false; } return true; });
+    for (const f of T.flaechen) if (f.gruppe >= 0) f.zelte = T.zelte.filter((q) => q.gruppe === f.gruppe && (!stufig || unterDach(q, f)));
   }
+  for (const T of teile) T.hoeher = teile.filter((q) => q !== T && T.rand.some((e) => e.art === 'wand' && e.nb === q.nr)).map((q) => q.ringe); // Dächer daneben, deren Wand über dieses hinausragt
   E.haupt = teile.reduce((a, b) => (b.flaeche * Math.max(1, b.zB) > a.flaeche * Math.max(1, a.zB) ? b : a)); return E;
 }
 
@@ -154,7 +197,7 @@ const seiteVon = (n) => (Math.abs(n[1]) >= Math.abs(n[0]) - 1e-3 ? (n[1] < 0 ? '
 
 /** Wände aus den Randkanten: Kanten in einer Flucht werden eine Wand, ihre Oberkante folgt den Dächern. */
 function waendeEcht(P) {
-  const { echt: E, boden, zT } = P, kante = E.teile.flatMap((T) => T.rand.filter((e) => e.art !== 'wand').map((e) => ({ e, T }))), ab = new Map(); for (const s of kante) { if (!ab.has(s.e.a)) ab.set(s.e.a, []); ab.get(s.e.a).push(s); }
+  const { echt: E, boden, zT } = P, kante = E.teile.flatMap((T) => [...T.rand.filter((e) => e.art !== 'wand'), ...(T.innen || [])].map((e) => ({ e, T }))), ab = new Map(); for (const s of kante) { if (!ab.has(s.e.a)) ab.set(s.e.a, []); ab.get(s.e.a).push(s); }
   for (const s of kante) { const L = (ab.get(s.e.b) || []).filter((q) => !q.vor && q !== s && skal(q.e.u, s.e.u) > 0.9975).sort((p, q) => skal(q.e.u, s.e.u) + (q.T === s.T ? 1 : 0) - skal(p.e.u, s.e.u) - (p.T === s.T ? 1 : 0)); if (L.length) { s.nach = L[0]; L[0].vor = s; } }
   const W0 = []; for (const s of kante) if (!s.vor) {
     const K = []; for (let q = s; q && !K.includes(q); q = q.nach) K.push(q); const A = K[0].e.A, B = K[K.length - 1].e.B, len = Math.hypot(B[0] - A[0], B[1] - A[1]); if (len < 0.5) continue; const u = [(B[0] - A[0]) / len, (B[1] - A[1]) / len], r = { o: A, u, n: [u[1], -u[0]], len }, w = { r, len, seite: seiteVon(r.n), haupt: true, echt: true, boden, segmente: [], oeffnungen: [], zu: [], va: K[0].e.a, vb: K[K.length - 1].e.b, oben: [] };
@@ -165,9 +208,10 @@ function waendeEcht(P) {
   for (const s of SEITENFOLGE) { const R = P.R[s], L = W0.filter((w) => w.seite === s).map((w) => ({ w, g: w.len + 1.5 * skal([w.r.o[0] - R.o[0], w.r.o[1] - R.o[1]], R.n) })).sort((a, b) => b.g - a.g); L.forEach(({ w }, i) => { w.id = i ? `${s}${i + 1}` : s; w.nr = i; }); }
   // Enden: Ecke, Rücksprung oder Stoß an eine durchlaufende Wand
   for (const w of W0) w.ecken = [0, 1].map((s) => {
-    const v = s ? w.vb : w.va, V = s ? ort(w.r, w.len) : w.r.o, T = s ? w.segmente[w.segmente.length - 1].T : w.segmente[0].T, an = kante.find((q) => q.T === T && (s ? q.e.a : q.e.b) === v), w2 = an && W0.find((x) => x !== w && x.segmente.some((g) => g.e === an.e));
+    const v = s ? w.vb : w.va, V = s ? ort(w.r, w.len) : w.r.o, T = s ? w.segmente[w.segmente.length - 1].T : w.segmente[0].T, am = s ? w.segmente[w.segmente.length - 1].e : w.segmente[0].e, link = s ? am.nach : am.vor, an = link && (link.innen || am.innen) ? (link.art === 'wand' ? null : { e: link }) : kante.find((q) => q.T === T && !q.e.innen && (s ? q.e.a : q.e.b) === v), w2 = an && W0.find((x) => x !== w && x.segmente.some((g) => g.e === an.e));
     if (w2) { const ende = s ? w2.va === v : w2.vb === v, d = s ? kreuz(w.r.u, w2.r.u) : kreuz(w2.r.u, w.r.u), c = skal(w.r.u, w2.r.u), phi = Math.atan2(d, c); return { art: ende ? (phi > 0 ? 'aussen' : 'innen') : 'stossInnen', w: w2, phi, V }; }
-    const w3 = W0.find((x) => x !== w && (x.va === v || x.vb === v || x.segmente.some((g) => g.e.a === v || g.e.b === v)) && Math.abs(skal(x.r.u, w.r.u)) < 0.98); return w3 ? { art: 'stossAussen', w: w3, V, phi: Math.PI / 2 } : { art: 'frei', V, phi: 0 };
+    // sonst stößt sie von außen an eine andere Wand. Stehen dort mehrere, zählt die, auf deren Außenseite diese Wand liegt
+    const hin = s ? [-w.r.u[0], -w.r.u[1]] : w.r.u, w3 = W0.reduce((best, x) => { const g = x !== w && (x.va === v || x.vb === v || x.segmente.some((q) => q.e.a === v || q.e.b === v)) && Math.abs(skal(x.r.u, w.r.u)) < 0.98 ? skal(hin, x.r.n) : 0; return g > (best ? best.g : 0.05) ? { x, g } : best; }, null); return w3 ? { art: 'stossAussen', w: w3.x, V, phi: Math.PI / 2 } : { art: 'frei', V, phi: 0 };
   });
   P.pflock = [];
   for (const w of W0) {
@@ -182,11 +226,40 @@ function waendeEcht(P) {
   }
   // Zwei Wände, die in einer Flucht liegen, aber nach verschiedenen Seiten schauen, berühren sich nur in einer Linie: Ein Pflock im niedrigeren Teil verbindet sie
   for (const w of W0) for (const s of [0, 1]) for (const x of W0) {
-    if (x === w || (s ? x.vb !== w.vb : x.va !== w.va) || skal(x.r.u, w.r.u) > -0.97) continue; const am = (q) => q.segmente[s ? q.segmente.length - 1 : 0], hoch = (q) => zT + q.oben[s ? q.oben.length - 1 : 0][1], g = am(w); if (am(x).e.nb == null) continue;
+    if (x === w || (s ? x.vb !== w.vb : x.va !== w.va) || skal(x.r.u, w.r.u) > -0.97) continue; const am = (q) => q.segmente[s ? q.segmente.length - 1 : 0]; if (am(w).e.innen || am(x).e.innen) continue; const hoch = (q) => zT + q.oben[s ? q.oben.length - 1 : 0][1], g = am(w); if (am(x).e.nb == null) continue;
     const V = s ? ort(w.r, w.len) : w.r.o, d = s ? [-w.r.u[0], -w.r.u[1]] : w.r.u, n = w.r.n, dort = E.teile.find((T) => drin(plus(V, -1.2, d, -1.2, n), T.ringe)); if (w.kurz[s] < 0) w.kurz[s] = 0; P.pflock.push({ Q: [plus(V, 1, d), plus(V, 1, d, -W, n), plus(V, -2.2, d, -W, n), plus(V, -2.2, d, 0.6, n), plus(V, -0.05, d, 0.6, n), plus(V, -0.05, d)], z: Math.min(hoch(w), hoch(x)) - (g.T.typ === 'platte' ? g.T.flaechen[0].t * 2.6 : 0.2) - (g.e.schraeg ? W * Q40 : 0) - 0.05 }); if (dort && dort !== g.T) { const q = P.pflock[P.pflock.length - 1]; q.z = Math.min(q.z, dort.zB - 0.05); }
   }
+  // Eine Wand über mehrere fast gerade Kanten steht bis zu einem halben Millimeter neben ihnen: rein, raus. Und sie greift am Ende in die Wand daneben: vonA, bisB
+  for (const w of W0) w.segmente.forEach(({ e }, i, L) => { const D2 = [e.A, e.B].map((V) => skal([V[0] - w.r.o[0], V[1] - w.r.o[1]], w.r.n)); Object.assign(e, { rein: Math.max(0, ...D2), raus: Math.max(0, ...D2.map((d) => -d)), vonA: i ? 0 : Math.max(0, -w.kurz[0]), bisB: i < L.length - 1 ? 0 : Math.max(0, -w.kurz[1]) }); });
+  haengewaende(W0, P); for (const q of P.pflock) if (q.w && q.w[0].segmente[q.w[0].segmente.length - 1].e.innen && q.w[1].segmente[0].e.innen) { q.innen = true; P.fuesse.push(q.Q); } // Knick zwischen zwei Innenwänden: Der Pflock steht als Säule auf dem Boden
   for (const q of P.pflock) if (q.w) { const [a, b] = q.w, za = zT + a.oben[a.oben.length - 1][1], zb = zT + b.oben[0][1], h = (w, i) => { const g = i ? w.segmente[w.segmente.length - 1] : w.segmente[0]; return g.e.schraeg ? W * Q40 + 0.2 : 0; }; q.z = Math.min(za - h(a, 1), zb - h(b, 0)) - 0.02; }
   return W0;
+}
+
+/**
+ * Wände auf Stufen mitten im Dach reichen nicht bis zum Boden: Sie hängen an der Außenwand, und ihre Unterkante steigt nach innen
+ * mit 45° an. So drucken sie sich ohne Stützen, und darunter bleibt Platz für das Licht. w.haengt: Unterkante als Linienzug.
+ * P.fuesse: Stücke dieser Wände, die bis zum Boden reichen, dort braucht der Kragen der Grundplatte eine Lücke.
+ */
+function haengewaende(L, P) {
+  P.fuesse = []; const boden = P.boden, tief = boden + D.kragenHoehe + 0.8, fussab = (w, u0, u1) => { if (u1 - u0 > 0.02) P.fuesse.push([ort(w.r, u0, -W), ort(w.r, u1, -W), ort(w.r, u1), ort(w.r, u0)]); }, G = []; for (const w of L) { let r = null; w.segmente.forEach((g, i) => { if (!g.e.innen) { r = null; return; } if (!r) G.push(r = { w, i, g: [] }); r.g.push(g); }); }
+  const fuss = (r) => { // Höhe der Unterkante am gehaltenen Ende
+    if (r.z0 != null) return r.z0; r.z0 = boden; const { w, g } = r, a = g[0], b = g[g.length - 1], u0 = a.u0, u1 = b.u1, links = a.e.fest.includes('a'), rechts = b.e.fest.includes('b'), ecke = (s) => (s ? b.u1 >= w.len - 0.1 : a.u0 <= 0.1) && (w.ecken[s].art === 'stossInnen' || (s ? b : a).e.halt), p0 = links && !ecke(0) ? W + 1.6 : 0, p1 = rechts && !ecke(1) ? W + 1.6 : 0; // Pfosten bis zum Boden, wo eine niedrigere Wand anschließt
+    r.weit = (u) => Math.min(links ? Math.max(0, u - u0 - p0) : Infinity, rechts ? Math.max(0, u1 - u - p1) : Infinity); if (r.weit(u0) === Infinity) r.weit = () => 0; Object.assign(r, { u0, u1, p0, p1, links, rechts });
+    const N = g.flatMap((q) => { const d = tiefer(q.T.H, q.e.tief.t) + 2, o = (u) => P.zT + wandhoehe(w.oben, u) - 1.2; return [[q.u0, Math.min(q.e.ua - d, o(q.u0 + 0.01))], [q.u1, Math.min(q.e.ub - d, o(q.u1 - 0.01))]]; });
+    for (const x of G) if (x !== r) { const e = x.g[0].e.halt ? x.g[0].e : x.g[x.g.length - 1].e, h = e.halt && g.find((q) => q.e === e.halt); if (h) N.push([e.fest === 'a' ? h.u1 : h.u0, fuss(x)]); } // daran hängt die nächste Wand
+    return (r.z0 = Math.min(...N.map(([u, z]) => z - r.weit(u))));
+  };
+  for (const r of G) fuss(r);
+  for (const w of L) {
+    const R = G.filter((r) => r.w === w); if (!R.length) continue; const unten = [[0, boden]]; w.haengt = [];
+    for (const r of R) {
+      const a = r.u0 + r.p0, b = r.u1 - r.p1, z = (u) => Math.max(boden, r.z0 + r.weit(u)), kn = boden - r.z0, X = [a, ...(r.links && r.rechts ? [(a + b) / 2] : []), b, ...(kn > 0 ? [...(r.links ? [a + kn] : []), ...(r.rechts ? [b - kn] : [])] : [])].filter((u) => u >= a - 1e-6 && u <= b + 1e-6).sort((p, q) => p - q), H = X.map((u) => [u, z(u)]); w.haengt.push(H); if (r.p0) fussab(w, r.u0, a); if (r.p1) fussab(w, b, r.u1);
+      H.slice(1).forEach(([u1, z1], i) => { const [u0, z0] = H[i], m = (tief - z0) / (z1 - z0 || 1e-9); if (Math.min(z0, z1) < tief) fussab(w, z0 < tief ? u0 : u0 + (u1 - u0) * m, z1 < tief ? u1 : u0 + (u1 - u0) * m); }); unten.push([H[0][0], boden], ...H, [H[H.length - 1][0], boden]);
+    }
+    unten.push([w.len, boden]); const U = unten.filter((q, i) => !i || Math.hypot(q[0] - unten[i - 1][0], q[1] - unten[i - 1][1]) > 1e-6); while (U.length > 2 && Math.abs(U[0][0] - U[1][0]) < 1e-6) U.shift(); while (U.length > 2 && Math.abs(U[U.length - 1][0] - U[U.length - 2][0]) < 1e-6) U.pop();
+    w.umriss = [...U, ...w.oben.slice().reverse().map(([x, z]) => [x, P.zT + z])];
+  }
 }
 
 /** Nur die Außenkanten als Wände, um die Haustür zu finden, bevor Höhen und Dächer feststehen. */
@@ -209,7 +282,7 @@ export function traufeEcht(P, w, u, b) {
 export const obenBei = (P, w, u) => P.zT + wandhoehe(w.oben, u);
 /** Bis zu dieser Höhe scheint an der Stelle u Licht auf die Innenseite der Wand. */
 export function hellBei(P, w, u) {
-  const g = w.segmente.find((q) => u <= q.u1 + 1e-6) || w.segmente[w.segmente.length - 1], T = g.T, [x, y] = ort(w.r, u, -W - 0.5); if (T.typ === 'platte') return hoehe(T.flaechen[0].e, [x, y]) - T.dz; return Math.max(g.e.hebt ? g.e.oa - 0.6 : T.zB, deckeBei(T, x, y));
+  const g = w.segmente.find((q) => u <= q.u1 + 1e-6) || w.segmente[w.segmente.length - 1], T = g.T, [x, y] = ort(w.r, u, -W - 0.5); if (T.typ === 'platte') return hoehe(T.flaechen[0].e, [x, y]) - T.dz; return Math.max(g.e.hebt ? obenBei(P, w, u) - 0.6 : T.zB, deckeBei(T, x, y));
 }
 
 /** Wo niedrigere Dächer an einer Wand liegen: Relief dort weglassen, darunter ein Bogen fürs Licht. */
@@ -218,15 +291,16 @@ function anschluesse(P) {
   for (const w of P.waende) for (const g of w.segmente) {
     if (g.e.nb == null) continue; const T = E.teile[g.e.nb], f = T.flaechen.find((q) => q.i === g.e.j), z = (u) => hoehe(f.e, ort(w.r, u, 0.4)), rand = T.rand, za = z(g.u0), zb = z(g.u1), unterDach = T.typ === 'platte' ? T.dz : tiefer(T.H, f.t);
     // Überstand des niedrigeren Dachs links und rechts neben dem Anschluss
-    const neben = [g.e.a, g.e.b].map((v) => Math.max(0, ...rand.filter((e) => (e.a === v || e.b === v) && e.art !== 'wand').map((e) => e.d))), u0 = g.u0 - neben[0] - 0.5, u1 = g.u1 + neben[1] + 0.5, zu = Math.max(za, zb) + 1.0, ab = (T.typ === 'platte' ? Math.min(za, zb) - T.dz - Math.max(...neben) * f.t : T.zB) - 0.6;
+    const neben = g.e.innen ? [g.e.unten.nach, g.e.unten.vor].map((q) => (q && !q.innen ? Math.max(0, q.d) : 0)) : [g.e.a, g.e.b].map((v) => Math.max(0, ...rand.filter((e) => (e.a === v || e.b === v) && e.art !== 'wand').map((e) => e.d))), u0 = g.u0 - neben[0] - 0.5, u1 = g.u1 + neben[1] + 0.5, zu = Math.max(za, zb) + 1.0, ab = (T.typ === 'platte' ? Math.min(za, zb) - T.dz - Math.max(...neben) * f.t : T.zB) - 0.6;
     (w.maskenflaechen ||= []).push([[g.u0 + (g.u0 < 0.1 ? -1 : 0), boden - 5], [g.u1 + (g.u1 > w.len - 0.1 ? 1 : 0), boden - 5], [g.u1 + (g.u1 > w.len - 0.1 ? 1 : 0), zb - 0.4], [g.u0 + (g.u0 < 0.1 ? -1 : 0), za - 0.4]]); (w.frei ||= []).push([[u0, ab], [u1, ab], [u1, zb + 1.2], [u0, za + 1.2]]);
     w.zu.push([g.u0, g.u1, -199, zu]); if (Math.max(...neben) > 0.2) w.zu.push([u0, u1, ab, zu]);
+    if (g.e.innen) continue;
     // Durchgang fürs Licht: spitz zulaufende Bögen unter dem niedrigeren Dach
     const vu = boden + 3.4, a = g.u0 + W + 1.4, b = g.u1 - W - 1.4, deck = (u) => { const q = ort(w.r, u, 1.2); return (T.typ === 'platte' ? hoehe(f.e, q) - unterDach : Math.max(T.zB, deckeBei(T, q[0], q[1]))) - 1.6; }, hoch = Math.min(deck(a), deck(b), deck((a + b) / 2), obenBei(P, w, a) - 2, obenBei(P, w, b) - 2, obenBei(P, w, (a + b) / 2) - 2); if (b - a < 5 || hoch - vu < 5) continue;
     const weit = 7 + 2 * Math.max(0, hoch - vu - 3.4), n = Math.max(1, Math.ceil((b - a + 3) / (weit + 3))), br = Math.min(weit, (b - a - (n - 1) * 3) / n); if (br < 5) continue;
     for (let i = 0; i < n; i++) { const m = a + ((b - a) * (i + 0.5)) / n, sp = Math.max(0, Math.min((br - 7) / 2, hoch - vu - 3.4)), i0 = m - br / 2, i1 = m + br / 2; (w.durchgang ||= []).push([[i0, vu], [i1, vu], [i1, hoch - sp], [i1 - sp, hoch], [i0 + sp, hoch], [i0, hoch - sp]]); }
   }
-  for (const w of P.waende) for (const q of w.ecken.map((e, s) => [e, s])) if (q[0].art === 'stossInnen') { const w2 = q[0].w, u = skal([q[0].V[0] - w2.r.o[0], q[0].V[1] - w2.r.o[1]], w2.r.u); w2.zu.push([u - W - 1.4, u + W + 1.4, -999, 999]); } // dahinter steht eine Querwand
+  for (const w of P.waende) for (const q of w.ecken.map((e, s) => [e, s])) if (q[0].art === 'stossInnen') { const w2 = q[0].w, u = skal([q[0].V[0] - w2.r.o[0], q[0].V[1] - w2.r.o[1]], w2.r.u), H = w.segmente[q[1] ? w.segmente.length - 1 : 0].e.innen && w.haengt[q[1] ? w.haengt.length - 1 : 0]; w2.zu.push([u - W - 1.4, u + W + 1.4, H ? Math.min(...H.map((p) => p[1])) - 1 : -999, 999]); } // dahinter steht eine Querwand
 }
 
 // ---------------------------------------------------------------------------
@@ -288,16 +362,23 @@ export function passt(P, w, u, b, v0, v1, licht = true) {
   return !w.zu.some(([a, c, y0, y1]) => u + b / 2 + 0.8 > a && u - b / 2 - 0.8 < c && v0 - 1.4 < y1 && v1 + 0.8 > y0);
 }
 
+/** Platz für die Haustür: an der Stelle x der Seite s, sonst so nah wie möglich daneben, zuerst an derselben Wand. */
+function tuerplatz(P, s, x) {
+  const { p, k, zF } = P, b = 1.1 * k, h = 2.15 * k, n = Math.round(P.R[s].len), geht = (w, u) => passt(P, w, u, b, zF[0] + 1.5, zF[0] + Math.min(h, 0.86 * p.haus.gh * k), false), q0 = wandBei(P, s, x); if (!q0) return null;
+  for (let d = 0; d < q0.w.len; d += 1) for (const u of [q0.u - d, q0.u + d]) if (geht(q0.w, u)) return { w: q0.w, u, b, h };
+  for (let i = 1; i < n; i++) for (const y of [x - i / n, x + i / n]) { const q = y > 0 && y < 1 ? wandBei(P, s, y) : null; if (q && q.w !== q0.w && geht(q.w, q.u)) return { w: q.w, u: q.u, b, h }; } return null;
+}
+
 /** Fenster einer Seite nach Regel verteilen: gleichmäßige Achsen auf jeder Wand, im Giebel so viele, wie unter die Schrägen passen. */
 export function autoEcht(P, s) {
   const { p, k, zF } = P, e = p.seiten[s], L = P.waende.filter((w) => w.haupt && w.seite === s), out = [], modern = p.fassade.fenster === 'eins', lang = L.filter((w) => w.len > 1.7 * k && w.len > 13), summe = lang.reduce((q, w) => q + w.len, 0) || 1, R = P.R[s], bal = p.balkone.filter((x) => x.seite === s);
   const melde = (w, o) => { const x = Math.round(stelleAuf(P, w, o.u) * 1e4) / 1e4, vorn = wandBei(P, s, x); out.push({ a: o.a, g: o.g, x, b: Math.round((o.b / k) * 100) / 100, h: Math.round((o.h / k) * 100) / 100, br: Math.round(o.br * 100) / 100, ...(vorn && vorn.w === w ? {} : { w: w.nr }) }); };
   // Achsen auf die Wände verteilen, jede längere Wand bekommt mindestens eine
   const soll = e.n ? Math.max(e.n, Math.round((summe / R.len) * e.n)) : 0, zahl = new Map(lang.map((w) => [w, soll ? Math.max(1, Math.round((soll * w.len) / summe)) : 0]));
-  const tuer = e.tuer == null ? null : wandBei(P, s, e.tuer), hinten = s === 'h' && p.garten.terrasse && lang.length ? lang.reduce((a, w) => (w.len > a.len + 1 ? w : a)) : null;
+  const tuer = e.tuer == null ? null : tuerplatz(P, s, e.tuer), hinten = s === 'h' && p.garten.terrasse && lang.length ? lang.reduce((a, w) => (w.len > a.len + 1 ? w : a)) : null;
   for (const w of L) {
     const n = zahl.get(w) || 0, achse = n ? w.len / k / n : 3, b = (modern ? klemm(achse * 0.58, 0.9, 2.2) : klemm(achse * 0.52, 0.8, p.fassade.fenster === 'zwei' ? 1.3 : 1.2)) * k, h = (modern ? 1.55 : 1.35) * k, br = modern ? 0.7 : 0.9, fest = [], hoechst = P.zT + Math.max(...w.oben.map((q) => q[1]));
-    if (tuer && tuer.w === w) { const bt = 1.1 * k, ht = 2.15 * k; let u = null; for (let d = 0; d < w.len && u == null; d += 1) for (const q of [tuer.u - d, tuer.u + d]) if (u == null && passt(P, w, q, bt, zF[0] + 1.5, zF[0] + Math.min(ht, 0.86 * p.haus.gh * k), false)) u = q; if (u != null) fest.push({ a: 'tuer', g: 0, u, b: bt, h: ht, br: 0 }); }
+    if (tuer && tuer.w === w) fest.push({ a: 'tuer', g: 0, u: tuer.u, b: tuer.b, h: tuer.h, br: 0 });
     for (const q of bal) { const o = wandBei(P, s, q.x); if (o && o.w === w) fest.push({ a: 'terrasse', g: q.g, u: o.u, b: Math.min(2, q.b * 0.62) * k, h: 2.1 * k, br: 0 }); }
     const keller = P.hang && n ? kellerfenster(P, w.r, Array.from({ length: n }, (_, i) => (w.len * (i + 0.5)) / n).sort((x, y) => Math.abs(x - w.len / 2) - Math.abs(y - w.len / 2)), w === hinten && !terrasseGeht(P, w.r, w.len / 2), (u, b0, v0, v1) => passt(P, w, u, b0, v0, v1, false) && !fest.some((t) => t.g === 0 && Math.abs(t.u - u) < (t.b + b0) / 2 + 2.4)) : [];
     for (const o of keller) melde(w, o);
@@ -339,19 +420,27 @@ export function oeffnungenEcht(P, hinweis) {
 // ---------------------------------------------------------------------------
 // Licht und Schornstein
 // ---------------------------------------------------------------------------
+/** Unterkante der hängenden Wände im Umkreis r um den Punkt (x, y); unendlich, wenn dort keine hängt. */
+function haengtBei(P, x, y, r) {
+  let z = Infinity; for (const w of P.waende) for (const H of w.haengt || []) for (let i = 0; i + 1 < H.length; i++) { const [u0, z0] = H[i], [u1, z1] = H[i + 1], n = Math.max(1, Math.ceil((u1 - u0) / 0.6)); for (let j = 0; j <= n; j++) { const p = ort(w.r, u0 + ((u1 - u0) * j) / n, -W / 2); if (Math.hypot(p[0] - x, p[1] - y) < r + W / 2) z = Math.min(z, z0 + ((z1 - z0) * j) / n); } }
+  for (const w of P.waende) for (const H of w.haengt || []) for (const [a, b] of [[H[0][0] - W - 1.6, H[0][0]], [H[H.length - 1][0], H[H.length - 1][0] + W + 1.6]]) if (a > -0.1 && b < w.len + 0.1 && w.segmente.some((g) => g.e.innen && g.u0 < b - 0.5 && g.u1 > a + 0.5)) for (const u of [a, (a + b) / 2, b]) { const p = ort(w.r, u, -W / 2); if (Math.hypot(p[0] - x, p[1] - y) < r + W / 2) z = P.boden; } // Pfosten
+  for (const q of P.pflock) if (q.innen && (drin([x, y], [q.Q]) || q.Q.some((a, i) => zurStrecke([x, y], a, q.Q[(i + 1) % q.Q.length]) < r))) z = P.boden;
+  return z;
+}
 /** Teelicht an die Stelle mit dem meisten Platz, in langen Häusern zwei. */
 export function lichtEcht(P, hinweis, teil) {
   P.teelichter = []; P.lichtHoehe = 0; const r0 = D.teelicht / 2 + W + 0.4, frei = P.echt.teile.map((T) => ({ T, q: innerster(T.ringe) })).sort((a, b) => Math.min(b.q.r, 30) + b.T.oben * 0.1 - Math.min(a.q.r, 30) - a.T.oben * 0.1), best = frei.find((f) => f.q.r >= r0);
   P.lichtteil = best ? best.T : P.echt.haupt; if (!P.p.licht.teelicht) return; if (!best) { if (!teil) hinweis('Für ein Teelicht ist das Haus zu schmal.', 'warn'); return; }
-  const { T } = best, [x0, y0, x1, y1] = kastenVon([T.ringe[0]]), lx = x1 - x0 >= y1 - y0, lang = Math.max(x1 - x0, y1 - y0), kurz = Math.min(x1 - x0, y1 - y0), geht = ([x, y]) => drin([x, y], T.ringe) && zumRand([x, y], T.ringe) >= r0;
+  const { T } = best, [x0, y0, x1, y1] = kastenVon([T.ringe[0]]), lx = x1 - x0 >= y1 - y0, lang = Math.max(x1 - x0, y1 - y0), kurz = Math.min(x1 - x0, y1 - y0), luft = ([x, y]) => haengtBei(P, x, y, D.teelicht / 2 + 0.3) > P.boden + 22 && haengtBei(P, x, y, 6) > P.boden + 44, geht = (q) => drin(q, T.ringe) && zumRand(q, T.ringe) >= r0 && luft(q);
   const zwei = [-1, 1].map((e) => (lx ? [(x0 + x1) / 2 + (e * lang) / 4, (y0 + y1) / 2] : [(x0 + x1) / 2, (y0 + y1) / 2 + (e * lang) / 4])); P.teelichter = lang >= 109 && lang / kurz > 1.4 && zwei.every(geht) ? zwei : geht([0, 0]) && T === P.echt.haupt && zumRand([0, 0], T.ringe) > best.q.r - 3 ? [[0, 0]] : [[best.q.x, best.q.y]];
-  const hoch = (x, y) => (T.typ === 'platte' ? hoehe(T.flaechen[0].e, [x, y]) - T.dz : Math.max(T.zB, deckeBei(T, x, y))); P.lichtHoehe = Math.min(...P.teelichter.map(([x, y]) => Math.min(hoch(x, y), hoch(x + 5, y), hoch(x, y + 5), hoch(x - 5, y), hoch(x, y - 5)))) - P.boden + D.teelichtTief;
+  if (P.teelichter.length === 1 && !luft(P.teelichter[0])) { let g = -Infinity; const [qx, qy] = P.teelichter[0]; for (let x = x0 + r0; x <= x1 - r0; x += 2) for (let y = y0 + r0; y <= y1 - r0; y += 2) if (geht([x, y])) { const v = Math.min(30, zumRand([x, y], T.ringe)) - 0.3 * Math.hypot(x - qx, y - qy); if (v > g) { g = v; P.teelichter = [[x, y]]; } } } // unter einer hängenden Wand weg
+  const hoch = (x, y) => (T.typ === 'platte' ? hoehe(T.flaechen[0].e, [x, y]) - T.dz : Math.max(T.zB, deckeBei(T, x, y))); P.lichtHoehe = Math.min(...P.teelichter.map(([x, y]) => Math.min(hoch(x, y), hoch(x + 5, y), hoch(x, y + 5), hoch(x - 5, y), hoch(x, y - 5), haengtBei(P, x, y, 6)))) - P.boden + D.teelichtTief;
   if (teil && P.lichtHoehe < 36) { P.teelichter = []; P.lichtHoehe = 0; }
 }
 /** Schornstein auf dem Dach: an der gewünschten Stelle oder der nächsten, an der er ganz auf einem Dach steht. */
 export function kaminEcht(P) {
   const { p, k, L, B } = P; P.kamin = null; if (!p.schornstein.an) return; const b = Math.max(6.4, 0.95 * k), t = Math.max(5.4, 0.62 * k), wx = -L / 2 + p.schornstein.x * L, wy = -B / 2 + p.schornstein.y * B; let best = null;
-  for (const T of P.echt.teile) { const [x0, y0, x1, y1] = kastenVon([T.ringe[0]]); for (let x = x0 + b / 2 + 2; x <= x1 - b / 2 - 2; x += 2) for (let y = y0 + t / 2 + 2; y <= y1 - t / 2 - 2; y += 2) { const d = Math.hypot(x - wx, y - wy); if (best && d >= best.d) continue; if ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].every(([e, g]) => { const q = [x + (e * b) / 2, y + (g * t) / 2]; return drin(q, T.ringe) && zumRand(q, T.ringe) > 2.6; })) best = { d, x, y, T }; } }
+  for (const T of P.echt.teile) { const [x0, y0, x1, y1] = kastenVon([T.ringe[0]]); for (let x = x0 + b / 2 + 2; x <= x1 - b / 2 - 2; x += 2) for (let y = y0 + t / 2 + 2; y <= y1 - t / 2 - 2; y += 2) { const d = Math.hypot(x - wx, y - wy); if (best && d >= best.d) continue; if ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].every(([e, g]) => { const q = [x + (e * b) / 2, y + (g * t) / 2]; return drin(q, T.ringe) && zumRand(q, T.ringe) > 2.6 && (T.innen || []).every((w) => zurStrecke(q, w.A, w.B) > 2.6); })) best = { d, x, y, T }; } }
   if (!best) return; const { T, x, y } = best, Z = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([e, g]) => { const q = [x + (e * b) / 2, y + (g * t) / 2], f = T.flaechen.find((c) => drin(q, c.P)); return f ? hoehe(f.e, q) : T.zB; }), hoch = Math.max(...Z), flach = T.typ === 'platte' && T.p < 6;
   P.kamin = { x, y, b, t, T, zu: Math.min(...Z) - 1.2, hoch: flach ? hoch + Math.max(6, 0.9 * k) : Math.min(T.oben + Math.max(4, 0.55 * k), hoch + 2.6 * k) };
 }

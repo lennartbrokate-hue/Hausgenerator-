@@ -2,6 +2,7 @@
 # (Rostock, © GeoBasis-DE / BKG 2026, CC BY 4.0), ebenso die Kachel mit den Geländehöhen; die Straßen stammen aus OpenStreetMap
 # (ODbL), die Adressen sind erfunden.
 import gzip, io, json, math, os, re
+from urllib.parse import parse_qs, urlparse
 DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'daten'); D2R = 3.141592653589793 / 180
 KORS = {'Access-Control-Allow-Origin': '*'}
 rad = lambda r: [r[0] * D2R, r[1] * D2R, r[2] * D2R, r[3] * D2R, r[4], r[5]]
@@ -21,14 +22,20 @@ def hangkachel(x, y, ost, nord, la=54.075440, lo=12.091800):
     f = io.BytesIO(); Image.frombytes('RGB', (512, 512), bytes(B)).save(f, 'PNG'); return f.getvalue()
 
 def dienste(ctx, stand):
-    """stand: dict mit ort (Schlüssel in ORTE), aus (Dienste, die ausfallen), hang (Steigung nach Osten und Norden statt des echten Geländes); zählt die Anfragen in stand['n']."""
+    """stand: dict mit ort (Schlüssel in ORTE), aus (Dienste, die ausfallen: adresse, strassen, eigene, gebaeude, gelaende), spaet (Dienste, die nicht antworten, bis sie jemand in stand['wartet'] freigibt), hang (Steigung nach Osten und Norden statt des echten Geländes); zählt die Anfragen in stand['n']."""
     stand.setdefault('n', {}); stand.setdefault('aus', set())
     def weg(r, art, **k):
         stand['n'][art] = stand['n'].get(art, 0) + 1
         if art in stand['aus']: r.abort(); return
+        if art in stand.get('spaet', ()): stand.setdefault('wartet', []).append((r, k)); return
         r.fulfill(status=200, headers={**KORS, 'Content-Type': k.get('typ', 'application/json')}, body=k['body'])
-    ctx.route('https://nominatim.openstreetmap.org/**', lambda r: weg(r, 'adresse', body=json.dumps(ORTE[stand['ort']])))
-    ctx.route('**/api/interpreter', lambda r: weg(r, 'strassen', body=open(os.path.join(DATEN, 'strassen.json')).read()))
+    wege = json.load(open(os.path.join(DATEN, 'strassen.json')))
+    def nominatim(r): # Adresse suchen oder, mit polygon_geojson, den Verlauf einer Straße holen
+        q = parse_qs(urlparse(r.request.url).query)
+        if 'polygon_geojson' not in q: weg(r, 'adresse', body=json.dumps(ORTE[stand['ort']])); return
+        name = q['q'][0].split(',')[0]; weg(r, 'eigene', body=json.dumps([{'osm_type': 'way', 'category': 'highway', 'type': e['tags']['highway'], 'geojson': {'type': 'LineString', 'coordinates': [[g['lon'], g['lat']] for g in e['geometry']]}} for e in wege['elements'] if e['tags'].get('name') == name]))
+    ctx.route('https://nominatim.openstreetmap.org/**', nominatim)
+    ctx.route('**/api/interpreter', lambda r: weg(r, 'strassen', body=json.dumps(wege)))
     def kachel(r):
         u = r.request.url
         if u.endswith('lod2_4326_null.json'): weg(r, 'gebaeude', body=json.dumps(TILESET))

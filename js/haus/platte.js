@@ -13,7 +13,7 @@ const legt = (cs, T) => (T === OHNE ? cs : schiebe2(drehe2(cs, T.w), T.x, T.y));
 const gebaeude = (P) => [{ B: P, T: OHNE }, ...P.neben.map((B) => ({ B, T: B.T }))];
 /** Umriss aller Hauskörper samt Stufen von oben, oder nur eines Gebäudes. */
 export function grundriss(P, nur = null) {
-  return union2(gebaeude(P).filter(({ B }) => B.dach && (!nur || B === nur)).map(({ B, T }) => legt(union2([...(B.echt ? [offset2(union2(B.echt.teile.map((q) => offset2(poly2(q.ringe), 0.05))), 0.35)] : [rechteck(-B.L / 2 - 0.4, -B.B / 2 - 0.4, B.L / 2 + 0.4, B.B / 2 + 0.4)]), ...B.anbauten.filter((A) => !A.stock).map((A) => rechteck(A.x0 - 0.4, A.y0 - 0.4, A.x1 + 0.4, A.y1 + 0.4)), ...B.stufen.map((s) => poly2([feld(s.r, s.u0, s.u1, -0.1, s.t)]))]), T)));
+  return union2(gebaeude(P).filter(({ B }) => B.dach && (!nur || B === nur)).map(({ B, T }) => legt(union2([...(B.echt ? [offset2(union2([...B.echt.teile.map((q) => offset2(poly2(q.ringe), 0.05)), ...B.waende.filter((w) => w.echt && w.segmente.some((g) => g.e.raus > 0.02)).map((w) => poly2([feld(w.r, 0, w.len, -D.wand, 0)]))]), 0.35)] : [rechteck(-B.L / 2 - 0.4, -B.B / 2 - 0.4, B.L / 2 + 0.4, B.B / 2 + 0.4)]), ...B.anbauten.filter((A) => !A.stock).map((A) => rechteck(A.x0 - 0.4, A.y0 - 0.4, A.x1 + 0.4, A.y1 + 0.4)), ...B.stufen.map((s) => poly2([feld(s.r, s.u0, s.u1, -0.1, s.t)]))]), T)));
 }
 
 function pflaster(r, art) {
@@ -59,10 +59,10 @@ function unterseite(P, F, zU, fehlt) {
   }
   return [];
 }
-/** Kragen, über den ein Haus gestülpt wird, mit einer Lücke am Kabelausgang. zR: Boden, auf dem das Haus steht. */
+/** Kragen, über den ein Haus gestülpt wird, mit Lücken am Kabelausgang und wo im Inneren Wände bis zum Boden reichen. zR: Boden, auf dem das Haus steht. */
 function kragen(B, T, zR) {
   const k0 = D.wand + D.spiel;
-  const innen = (r) => (B.echt ? offset2(poly2(B.lichtteil.ringe), -r) : rechteck(-B.L / 2 + r, -B.B / 2 + r, B.L / 2 - r, B.B / 2 - r)), q = B.kabel, luecke = q ? poly2([feld(q.r, q.u - D.kabel / 2 - 0.5, q.u + D.kabel / 2 + 0.5, -k0 - D.kragen - 1, -k0 + 0.15)]) : null, stege = B.stege && B.stege.length ? offset2(union2(B.stege.map((c) => poly2([c]))), 0.6) : null, ring = (a) => { let R = diff2(innen(a), innen(k0 + D.kragen)); if (stege) R = diff2(R, stege); return legt(luecke ? diff2(R, luecke) : R, T); };
+  const innen = (r) => (B.echt ? offset2(poly2(B.lichtteil.ringe), -r) : rechteck(-B.L / 2 + r, -B.B / 2 + r, B.L / 2 - r, B.B / 2 - r)), q = B.kabel, luecke = q ? poly2([feld(q.r, q.u - D.kabel / 2 - 0.5, q.u + D.kabel / 2 + 0.5, -k0 - D.kragen - 1, -k0 + 0.15)]) : null, quer = [...(B.stege || []), ...(B.fuesse || [])], neben = (B.echt ? B.waende : []).filter((w) => w.echt && w.segmente.some((g) => g.e.rein > 0.05)).map((w) => feld(w.r, 0, w.len, -D.wand, 0)), weg = [...(quer.length ? [offset2(union2(quer.map((c) => poly2([c]))), 0.6)] : []), ...(neben.length ? [offset2(union2(neben.map((c) => poly2([c]))), D.spiel)] : [])], ring = (a) => { let R = diff2(innen(a), innen(k0 + D.kragen)); if (weg.length) R = diff2(R, union2(weg)); return legt(luecke ? diff2(R, luecke) : R, T); };
   return [prisma(ring(k0), zR, zR + D.kragenHoehe - 0.6), prisma(ring(k0 + 0.3), zR + D.kragenHoehe - 0.7, zR + D.kragenHoehe)];
 }
 /** Erhabener Schriftzug auf dem Streifen vorn. */

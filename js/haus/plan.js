@@ -187,7 +187,7 @@ function hangAnteil(p) {
 
 /** Bauplan des ganzen Modells. Hinweise stehen in plan.hinweise (Texte für die Oberfläche). */
 export function bauplan(p) {
-  const flacher = hangAnteil(p); if (flacher < 0.995) { const r = (v) => Math.round(v * flacher * 10) / 10, { x, y } = p.garten.hang, zahl = (a, b) => Math.hypot(a, b).toFixed(0); const mit = (q) => (q.echt && q.echt.hang ? { ...q, echt: { ...q.echt, hang: { x: r(q.echt.hang.x), y: r(q.echt.hang.y) } } } : q); p = { ...p, haus: mit(p.haus), neben: p.neben.map(mit), garten: { ...p.garten, hang: { x: r(x), y: r(y) } }, hangHinweis: `Der Hang ist im Modell flacher, ${zahl(r(x), r(y))} statt ${zahl(x, y)} %. Sonst läge die Dachkante auf der Bergseite im Boden.` }; }
+  const flacher = hangAnteil(p); if (flacher < 0.995) { const r = (v) => Math.round(v * flacher * 10) / 10, { x, y } = p.garten.hang, zahl = (a, b) => Math.hypot(a, b).toFixed(0); const mit = (q) => (q.echt && q.echt.hang ? { ...q, echt: { ...q.echt, hang: { x: r(q.echt.hang.x), y: r(q.echt.hang.y) } } } : q); p = { ...p, haus: mit(p.haus), neben: p.neben.map((q) => ({ ...q, haus: mit(q.haus) })), garten: { ...p.garten, hang: { x: r(x), y: r(y) } }, hangHinweis: `Der Hang ist im Modell flacher, ${zahl(r(x), r(y))} statt ${zahl(x, y)} %. Sonst läge die Dachkante auf der Bergseite im Boden.` }; }
   const hin = p.hangHinweis ? [{ art: 'info', text: p.hangHinweis }] : [], H = p.haus, lang = Math.max(H.l, H.b), kurz = H.echt ? platzFuerLicht(H) : Math.min(H.l, H.b), noetig = (WMIN * lang) / kurz, sag = (L) => (text, art = 'info') => { if (!L.some((h) => h.text === text)) L.push({ art, text }); };
   let groesse = p.groesse, eng = 1;
   if (p.licht.teelicht && groesse < noetig) { groesse = Math.min(180, Math.ceil(noetig)); hin.push({ art: 'info', text: `Das Haus wird ${groesse} mm lang gedruckt, damit das Teelicht hineinpasst.` }); }
@@ -312,26 +312,30 @@ function anbauWaende(P) {
   for (const A of P.carports) (A.w.frei ||= []).push([[A.u0 - 0.4, A.z - 1.2], [A.u1 + 0.4, A.z - 1.2], [A.u1 + 0.4, A.z + 2.3], [A.u0 - 0.4, A.z + 2.3]]);
 }
 
-/** Angaben eines freistehenden Gebäudes als vollständiger Datensatz wie beim Haupthaus. Kleine Gebäude haben keinen Sockel. */
-function nebenAngaben(p, q, k, nr) {
-  const kl = q.art !== 'haus', F = p.fassade, stoff = (m) => (kl && m === 'fachwerk' ? 'putz' : m), min = (v, m) => Math.max(v, m / k), l = min(q.l, kl ? 15 : 24), b = min(q.b, kl ? 15 : 24), gegen = { v: 'h', h: 'v', r: 'l', l: 'r' }[q.an] || '';
-  const haus = { ...(kl ? { l, b, g: 1, gh: min(q.h, 13), sh: 0, ks: 0 } : { l, b, g: q.g, gh: q.gh, sh: q.sh, ks: q.ks }), ...(q.echt ? { echt: q.echt } : {}) }; haus.brand = q.brand + gegen;
-  const leer = { auto: false, n: 0, tuer: null, liste: [] }, seiten = { v: { ...leer }, r: { ...leer }, h: { ...leer }, l: { ...leer } }, dazu = (s, a, x, bb, h, br = 0) => { seiten[s].liste = [...seiten[s].liste, { a, g: 0, x, b: bb, h, br }]; };
-  if (q.art === 'garage') { // Tor vorn, hinten ein kleines Fenster
-    const lm = l * k, weit = (n) => (lm - 7.6 - (n - 1) * 2.2) / n, n = q.l >= 5.2 && weit(2) > 13 ? 2 : 1, bt = Math.min((n === 1 && q.l > 3.8 ? 3 : 2.5) * k, weit(n)), sp = Math.min(0.55 * k, n > 1 ? lm - 7.6 - n * bt : 0);
-    for (let i = 0; i < n; i++) dazu('v', 'tor', 0.5 + ((i - (n - 1) / 2) * (bt + sp)) / lm, bt / k, Math.min(2.15, q.h - 0.35)); if (q.l > 2.6 && q.h > 2.2) dazu('h', 'fenster', 0.5, 1, 0.6, Math.min(1.3, q.h - 1.2));
-  } else if (q.art === 'schuppen') { dazu('v', 'tuer', q.l > 2.4 ? 0.32 : 0.5, 0.95, Math.min(1.95, q.h - 0.25)); if (q.l > 2.4) dazu('v', 'fenster', 0.73, 0.8, 0.7, Math.min(1, q.h - 1)); } else for (const s of SEITENFOLGE) seiten[s] = { auto: true, n: q.n[s], tuer: q.tuer === s ? 0.5 : null };
-  return { ...p, haus, dach: q.dach, gauben: [], dachfenster: [], anbauten: q.anbauten || [], balkone: [], neben: [], vordach: 'kein', seiten, schornstein: { an: !kl, x: { l: 0.74, r: 0.26 }[q.an] || 0.5, y: 0.5 }, fassade: { ...F, unten: stoff(F.unten), oben: stoff(F.oben), laeden: F.laeden && !kl }, garten: { ...p.garten, terrasse: false, hang: hangGedreht(p.garten.hang, q.an ? 0 : q.w) }, text: { vorn: '', nummer: '', unten1: '', unten2: '' }, licht: { ...p.licht, wuerfel: p.licht.wuerfel + 100 * (nr + 1) } };
+/** Angaben eines freistehenden Gebäudes als vollständiger Datensatz wie beim Haupthaus. Kleine Gebäude haben keinen Sockel; Tor, Tür und Fenster sitzen bei ihnen nach Regel, solange niemand sie ändert. */
+export function nebenAngaben(p, q, k, nr) {
+  const kl = q.art !== 'haus', F = q.fassade || p.fassade, H = q.haus, stoff = (m) => (kl && m === 'fachwerk' ? 'putz' : m), min = (v, m) => Math.max(v, m / k), l = min(H.l, kl ? 15 : 24), b = min(H.b, kl ? 15 : 24), haus = { ...H, l, b, ...(kl ? { gh: min(H.gh, 13) } : {}), brand: H.brand + (GEGENUEBER[q.an] || '') }; let { seiten } = q;
+  if (!seiten) {
+    const leer = { auto: false, n: 0, tuer: null, liste: [] }, dazu = (s, a, x, bb, h, br = 0) => { seiten[s].liste = [...seiten[s].liste, { a, g: 0, x, b: bb, h, br }]; }; seiten = { v: { ...leer }, r: { ...leer }, h: { ...leer }, l: { ...leer } };
+    if (q.art === 'garage') { // Tor vorn, hinten ein kleines Fenster
+      const lm = l * k, weit = (n) => (lm - 7.6 - (n - 1) * 2.2) / n, n = H.l >= 5.2 && weit(2) > 13 ? 2 : 1, bt = Math.min((n === 1 && H.l > 3.8 ? 3 : 2.5) * k, weit(n)), sp = Math.min(0.55 * k, n > 1 ? lm - 7.6 - n * bt : 0);
+      for (let i = 0; i < n; i++) dazu('v', 'tor', 0.5 + ((i - (n - 1) / 2) * (bt + sp)) / lm, bt / k, Math.min(2.15, H.gh - 0.35)); if (H.l > 2.6 && H.gh > 2.2) dazu('h', 'fenster', 0.5, 1, 0.6, Math.min(1.3, H.gh - 1.2));
+    } else if (q.art === 'schuppen') { const beide = H.l > 2.4 && 0.41 * l * k > (Math.max(0.95 * k, 5.5) + Math.max(0.8 * k, 5.5)) / 2 + 1.7; dazu('v', 'tuer', beide ? 0.32 : 0.5, 0.95, Math.min(1.95, H.gh - 0.25)); if (beide) dazu('v', 'fenster', 0.73, 0.8, 0.7, Math.min(1, H.gh - 1)); }
+  }
+  return { ...p, haus, dach: q.dach, gauben: q.gauben, dachfenster: q.dachfenster, anbauten: q.anbauten, balkone: q.balkone, neben: [], vordach: q.vordach, seiten, schornstein: q.schornstein, fassade: { ...F, unten: stoff(F.unten), oben: stoff(F.oben), laeden: F.laeden && (!kl || !!q.fassade) }, garten: { ...p.garten, terrasse: false, hang: hangGedreht(p.garten.hang, q.an ? 0 : q.w) }, text: { vorn: '', nummer: '', unten1: '', unten2: '' }, licht: { ...p.licht, wuerfel: p.licht.wuerfel + 100 * (nr + 1) } };
 }
+/** Seite gegenüber. */
+export const GEGENUEBER = { v: 'h', h: 'v', r: 'l', l: 'r' };
 /** Plan eines freistehenden Gebäudes in eigener Lage: Mitte bei 0, vorn −y. */
-function nebenbau(p, q, k, nr, name) {
+export function nebenbau(p, q, k, nr, name) {
   let B; const kl = q.art !== 'haus', X = [];
   if (q.art === 'carport') {
-    const l = Math.max(q.l * k, 14), b = Math.max(q.b * k, 14), A = { art: 'carport', i: 0, seite: 'v', x0: -l / 2, y0: -b / 2, x1: l / 2, y1: b / 2, z: Math.max(q.h * k, 12), form: 'flach', neig: 0, ue: 0, zb: -2.6 };
+    const l = Math.max(q.haus.l * k, 14), b = Math.max(q.haus.b * k, 14), A = { art: 'carport', i: 0, seite: 'v', x0: -l / 2, y0: -b / 2, x1: l / 2, y1: b / 2, z: Math.max(q.haus.gh * k, 12), form: 'flach', neig: 0, ue: 0, zb: -2.6 };
     B = { p, k, L: l, B: b, brand: new Set(), dach: null, waende: [], anbauten: [], carports: [A], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], teelichter: [], pfosten: pfosten(l / 2, b / 2), kabel: null, boden: -D.rasen, tuer: [0, 0] };
     B.hang = hangEbene(hangGedreht(p.garten.hang, q.w), [0, 0]); if (B.hang) A.zb = Math.min(...B.pfosten.map(([x, y]) => gelaende(B, x, y))) - 2.6;
   } else { const pn = nebenAngaben(p, q, k, nr); B = baue(pn, k * Math.max(pn.haus.l, pn.haus.b), X, true); B.dunkel = !B.teelichter.length && !B.kabel; }
-  return Object.assign(B, { q, nr, name, klein: kl, meldungen: X.filter((h) => /Teelichtplatz/.test(h.text)), kasten: [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2] });
+  // Fenster, die an Garage oder Schuppen nach Regel keinen Platz finden, sind keine Meldung wert, der Kabelausgang gehört zum Haupthaus
+  return Object.assign(B, { q, nr, name, klein: kl, meldungen: X.filter((h) => (h.art === 'warn' && !/Kabelausgang/.test(h.text) && (q.seiten || !/^Fenster /.test(h.text))) || /Teelichtplatz/.test(h.text)), kasten: [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2] });
 }
 
 /** Plan eines Gebäudes in eigener Lage. teil: freistehendes Gebäude neben dem Haupthaus. */

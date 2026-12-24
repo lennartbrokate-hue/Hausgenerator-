@@ -6,7 +6,7 @@ Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S 
 
 <p><img src="bilder/dach_wie_in_echt.jpg" width="100%" alt="Vier Häuser aus der Adresssuche: oben vereinfacht als Rechteck mit einfachem Dach, unten mit echtem Grundriss, Querbauten, Erker und allen Dachflächen"></p>
 
-*Seit Version 1.2 übernimmt die Adresssuche Grundriss und Dach Fläche für Fläche. Oben dieselben vier Häuser aus Version 1.1, unten jetzt.*
+*Seit Version 1.2 übernimmt die Adresssuche Grundriss und Dach Fläche für Fläche: unten vier Häuser „Wie in echt“, oben dieselben „Vereinfacht“ mit einer der sieben Dachformen.*
 
 <p><img src="bilder/hang.jpg" width="100%" alt="Drei Modelle am Hang: Einfamilienhaus von der Talseite mit Fenstern im Untergeschoss, Haus aus der Adresssuche auf schrägem Grundstück, dasselbe Einfamilienhaus bei Licht"></p>
 

@@ -1,5 +1,5 @@
 # Jedes Teil eines Hauses einzeln mit PrusaSlicer schneiden: Zeit, Gewicht und Warnungen (Überhänge, lose Bahnen, wenig Haftung).
-# Aufruf: python3 test/teile_schnitt.py <Haustyp> '<weitere Angaben als JSON>' [nur Teile, deren Kennung so beginnt …]
+# Aufruf: python3 test/teile_schnitt.py <Haustyp oder /voller/Pfad/einstellungen.json> '<weitere Angaben als JSON>' [nur Teile, deren Kennung so beginnt …]
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HIER = os.path.dirname(os.path.abspath(__file__)); AUS = os.path.join(HIER, 'aus', 'teile'); os.makedirs(AUS, exist_ok=True)

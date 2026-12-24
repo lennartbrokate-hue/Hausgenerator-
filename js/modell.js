@@ -5,6 +5,7 @@ import { baue } from './haus/bau.js';
 import { leuchtbild, frontbild, teileNachWand } from './haus/leuchten.js';
 import { ort } from './haus/plan.js';
 import { matrixVon, punkt, OHNE } from './haus/lage.js';
+import { gelaende } from './haus/hang.js';
 
 export const BETT = 256, RAND = { x0: 8, y0: 10, x1: 248, y1: 248 }, ECKE = [18, 28];
 
@@ -56,20 +57,21 @@ export function vorschau(M) {
   for (const { P: B, T, id, flaechen } of M.bauten) {
     const H = teile.find((t) => t.id === id), pos = H.positions.slice(); for (let i = 2; i < pos.length; i += 3) pos[i] += B.boden;
     const bilder = flaechen.map((f) => leuchtbild(B, f)), t = teileNachWand({ positions: pos, indices: H.indices }, flaechen, bilder);
-    flaechen.forEach(({ w }, i) => { const b = bilder[i], n = Math.max(1, Math.round(w.len / 60)); if (!(b.mittel > 0)) return; for (let j = 0; j < n; j++) { const q = punkt(T || OHNE, ort(w.r, (w.len * (j + 0.5)) / n, 7)); lampen.push({ x: q[0], y: q[1], z: 15, i: (b.mittel * 1.6) / n }); } });
-    for (const q of B.teelichter) kerzen.push(punkt(T || OHNE, q));
+    flaechen.forEach(({ w }, i) => { const b = bilder[i], n = Math.max(1, Math.round(w.len / 60)); if (!(b.mittel > 0)) return; for (let j = 0; j < n; j++) { const q = punkt(T || OHNE, ort(w.r, (w.len * (j + 0.5)) / n, 7)); lampen.push({ x: q[0], y: q[1], z: 15 + ((T && T.z) || 0), i: (b.mittel * 1.6) / n }); } });
+    for (const q of B.teelichter) kerzen.push([...punkt(T || OHNE, q), ((T && T.z) || 0) + B.boden - D.teelichtTief, Math.min(1, Math.max(0.25, (B.lichtHoehe - 1) / 34))]); // zuletzt: so viel kleiner, dass sie unters Dach passt
     koerper[id] = { positionsHaus: pos, waende: t.waende, rest: t.rest, bilder, matrix: T ? matrixVon(T) : null };
   }
   lampen.sort((a, b) => b.i - a.i); lampen.length = Math.min(lampen.length, 8);
   const fronten = {}; for (const q of teile) if (q.roh.front) { const b = frontbild(P, q.roh), uv = new Float32Array((q.positions.length / 3) * 2); for (let i = 0; i < uv.length / 2; i++) { uv[i * 2] = ((q.positions[i * 3] - b.x0) * b.px) / b.w; uv[i * 2 + 1] = ((q.positions[i * 3 + 1] - b.y0) * b.px) / b.h; } fronten[q.id] = { bild: b, uv }; }
   // Eckpunkte für den Bildausschnitt: Platte, Mauerkronen, Firste und Baumspitzen
-  const g = P.platte, umriss = [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]].flatMap(([x, y]) => [[x, y, -D.rasen - D.platte], [x, y, 0]]);
+  const g = P.platte, umriss = [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]].flatMap(([x, y]) => [[x, y, P.grund - D.platte], [x, y, gelaende(P, x, y)]]);
   for (const B of [P, ...P.neben]) {
-    const T = B.T || OHNE, dazu = (x, y, z) => umriss.push([...punkt(T, [x, y]), z]), d = B.dach; if (!d) { for (const A of B.carports) for (const [x, y] of [[A.x0, A.y0], [A.x1, A.y0], [A.x1, A.y1], [A.x0, A.y1]]) dazu(x, y, A.z + 3); continue; }
+    const T = B.T || OHNE, dazu = (x, y, z) => umriss.push([...punkt(T, [x, y]), z + (T.z || 0)]), d = B.dach; if (!d) { for (const A of B.carports) for (const [x, y] of [[A.x0, A.y0], [A.x1, A.y0], [A.x1, A.y1], [A.x0, A.y1]]) dazu(x, y, A.z + 3); continue; }
+    if (B.echt) { for (const q of B.echt.teile) for (const f of q.flaechen) for (const p of f.P[0]) dazu(p[0], p[1], f.e[0] * p[0] + f.e[1] * p[1] + f.e[2]); if (B.kamin) dazu(B.kamin.x, B.kamin.y, B.kamin.hoch); continue; }
     const o = d.o + 1, ob = B.zT + (d.typ === 'platte' ? d.hoch + d.dick : 1); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) dazu(x * (B.L / 2 + o), y * (B.B / 2 + o), ob);
     if (d.typ === 'kappe') { const l = d.ende.every((e) => e === 'walm') ? Math.max(0, d.fx) : d.a; for (const e of [-1, 1]) d.dreh % 2 ? dazu(0, e * l, B.zT + d.hf) : dazu(e * l, 0, B.zT + d.hf); } if (B.kamin) { const [x, y] = [[B.kamin.x, B.kamin.y], [-B.kamin.y, B.kamin.x], [-B.kamin.x, -B.kamin.y], [B.kamin.y, -B.kamin.x]][d.dreh % 4]; dazu(x, y, B.zT + B.kamin.hoch); }
   }
-  for (const b of M.G.baeume) if (b.h) umriss.push([b.x, b.y, b.h]);
+  for (const b of M.G.baeume) if (b.h) umriss.push([b.x, b.y, b.h + gelaende(P, b.x, b.y)]);
   const oben = Math.max(...teile.map((q) => { let z = -1e9; const L = q.lage; for (let i = 0; i < q.positions.length; i += 3) z = Math.max(z, L[2] * q.positions[i] + L[6] * q.positions[i + 1] + L[10] * q.positions[i + 2] + L[14]); return z; }));
-  return { koerper, lampen, fronten, umriss, oben, unten: -D.rasen - D.platte, platte: P.platte, kerzen, kerzeZ: -D.rasen - D.teelichtTief };
+  return { koerper, lampen, fronten, umriss, oben, unten: P.grund - D.platte, platte: P.platte, kerzen };
 }

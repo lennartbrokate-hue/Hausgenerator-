@@ -1,15 +1,18 @@
 // Adresssuche ohne Netz: eine echte Kachel der amtlichen 3D-Gebäude (Rostock) lesen und jedes Gebäude in Angaben für den
-// Baukasten umrechnen. Geprüft wird, ob Traufe und First des Modells zu den Daten passen und jedes Haus gebaut werden kann.
+// Baukasten umrechnen. Geprüft wird, ob Traufe und First des Modells zu den Daten passen, jedes Haus gebaut werden kann und die
+// echten Dächer den amtlichen Flächen folgen.
 // Aufruf: node --import ./test/register.mjs test/adresse_test.mjs
 import './laden.mjs';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { parseContent } from '../js/adresse/tiles3d.js';
 import { sammle, fertigen } from '../js/adresse/gebaeude.js';
-import { inMeter, auswerten, angaben, gebaeudeart } from '../js/adresse/hausform.js';
+import { inMeter, auswerten, angaben, gebaeudeart, echtDaten } from '../js/adresse/hausform.js';
 import { Adresssuche } from '../js/adresse/suche.js';
 import { normalize } from '../js/params.js';
 import { bauplan } from '../js/haus/plan.js';
+import { hoehe } from '../js/haus/dachflaechen.js';
+import { drin } from '../js/haus/vieleck.js';
 import { modell } from '../js/modell.js';
 import { pruefen } from '../js/export.js';
 import { freeAll } from '../js/lib/geo.js';
@@ -21,6 +24,15 @@ const typ = L.filter((q) => Math.min(q.l, q.b) > 5.5 && Math.max(q.l, q.b) < 20 
 sag(gut.length >= typ.length * 0.85, `First des Modells höchstens 0,6 m daneben: ${gut.length} von ${typ.length} Wohnhausgrößen`); sag(Math.max(...L.map((q) => q.ms)) < 1500, `langsamstes Gebäude ${Math.max(...L.map((q) => q.ms)).toFixed(0)} ms`);
 const doppel = L.find((q) => q.p.haus.l === 9.8 && q.p.haus.b === 10.3); sag(doppel && doppel.p.dach.form === 'krueppel' && doppel.p.anbauten.length === 1, 'Doppelhaushälfte 9,8 × 10,3 m mit Krüppelwalm und Anbau erkannt');
 let gebaut = 0; for (const q of typ.slice(0, 40)) { const F = pruefen(modell(q.p, { fein: true }), true); if (F.length) { sag(false, `${q.p.haus.l} × ${q.p.haus.b} m, ${q.p.dach.form}: ${F.join(', ')}`); } else gebaut++; freeAll(); } sag(gebaut === Math.min(40, typ.length), `${gebaut} Häuser aus den Daten gebaut und geprüft`);
+// Dächer wie in echt: Höhe über jedem Punkt im 0,2-m-Raster, amtliche Dachflächen gegen das übernommene Dach
+{
+  const W = []; for (const g of G) {
+    const f = g.faces[0][0], M = inMeter(g, f[0], f[1]), A = auswerten(M); if (gebaeudeart(A) !== 'haus') continue; const D = echtDaten(M, A.t, 0); if (!D) continue; const c = Math.cos(A.t), s = Math.sin(A.t), mx = D.mitte[0] * c + D.mitte[1] * s, my = -D.mitte[0] * s + D.mitte[1] * c; let n = 0, weit = 0;
+    const roh = M.F.map((q) => { const P = q.map((R) => R.map(([x, y, z]) => [x * c + y * s - mx, -x * s + y * c - my, z])), R = P[0], v = [0, 0, 0], m = [0, 0, 0]; R.forEach((a, i) => { const b = R[(i + 1) % R.length]; v[0] += (a[1] - b[1]) * (a[2] + b[2]); v[1] += (a[2] - b[2]) * (a[0] + b[0]); v[2] += (a[0] - b[0]) * (a[1] + b[1]); m.forEach((_, k) => { m[k] += a[k] / R.length; }); }); return { P, e: [-v[0] / v[2], -v[1] / v[2], m[2] + (v[0] * m[0] + v[1] * m[1]) / v[2]] }; }).filter((q) => q.e.every(Number.isFinite)), neu = D.echt.F.map((q) => ({ P: q.R.map((R) => R.map((j) => D.echt.V[j])), e: q.e })), hoch = (L, p) => L.reduce((z, q) => (drin(p, q.P) ? Math.max(z, hoehe(q.e, p)) : z), -1);
+    for (let x = 0.1 - D.l / 2; x < D.l / 2; x += 0.2) for (let y = 0.1 - D.b / 2; y < D.b / 2; y += 0.2) { const a = hoch(roh, [x, y]), b = hoch(neu, [x, y]); if (a < 0 && b < 0) continue; n++; weit += Math.abs(a - b) > 0.4; } W.push(weit / n);
+  }
+  W.sort((a, b) => a - b); const p = (v) => `${(100 * v).toFixed(1)} %`, l = W.length; sag(l > 80 && W[Math.floor(l * 0.9)] < 0.03 && W[l - 1] < 0.08, `${l} Dächer wie in echt, Fläche mehr als 0,4 m neben den Daten: neun von zehn unter ${p(W[Math.floor(l * 0.9)])}, höchstens ${p(W[l - 1])} (Haus mit rundem Grundriss)`);
+}
 // Mehrere Gebäude: jedes Haus mit seinen nächsten Nachbarn auswählen. Alle müssen aufs Modell passen, Doppelhäuser Wand an Wand,
 // und wo nichts zusammenrücken musste, stimmen die Abstände.
 {

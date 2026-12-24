@@ -1,4 +1,5 @@
 // Beliebiges Haus aus einer Nummer: gleiche Nummer, gleiches Haus.
+import { hangGedreht } from '../js/haus/hang.js';
 import { normalize, zufall, DACHFORMEN, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, BAEUME, SCHICHTEN, SEITENFOLGE, NEIGUNG, NEBEN, VORDACH, GRENZE, AUTOS } from '../js/params.js';
 
 export function haus(nr) {
@@ -23,5 +24,18 @@ export function haus(nr) {
   p.neben = (p.neben || []).map((q) => (q.art === 'haus' && ja(0.4) ? { ...q, anbauten: [{ art: w(['anbau', 'garage', 'quer', 'winter', 'carport']), seite: w(SEITENFOLGE), x: z(0, 1), b: z(2.5, 7), t: z(1.8, 5), h: z(2.2, 4), dach: w(ANBAUDACH) }] } : q));
   if (ja(0.12)) p.haus.brand = w(SEITENFOLGE);
   p.vordach = ja(0.4) ? w(VORDACH) : 'kein'; p.garten.grenze = w(GRENZE); p.garten.auto = ja(0.5) ? w(AUTOS) : 'kein'; p.winter = { schnee: ja(0.25), fenster: ja(0.3), kette: ja(0.3) };
+  if (ja(0.35)) p.garten.hang = { x: z(-28, 28), y: z(-28, 28) }; // Version 1.2: Grundstück am Hang
   return normalize(p);
+}
+
+/** Häuser aus der Adresssuche mit beliebigem Zubehör: q = Angaben der Suche (Adresssuche.angaben), nr = Nummer des Zufalls. */
+export function ausSuche(q, nr) {
+  const r = zufall(nr * 104729 + 7), z = (a, b) => a + r() * (b - a), w = (o) => { const k = Array.isArray(o) ? o : Object.keys(o); return k[Math.floor(r() * k.length)]; }, ja = (p) => r() < p, mal = (p, n, fn) => (ja(p) ? Array.from({ length: 1 + Math.floor(z(0, n)) }, fn) : []), ort = () => ({ seite: w(SEITENFOLGE), x: z(0.08, 0.92) }), auto = (n) => ({ v: { auto: true, n: n.v, tuer: z(0.2, 0.8) }, r: { auto: true, n: n.r }, h: { auto: true, n: n.h }, l: { auto: true, n: n.l } });
+  const hang = ja(0.6) ? { x: z(-28, 28), y: z(-28, 28) } : { x: 0, y: 0 }, passend = ja(0.5), mitHang = (h, w = 0) => (h.echt && passend ? { ...h, echt: { ...h.echt, hang: hangGedreht(hang, w) } } : h); // passend: Hang aus der Suche, sonst von Hand
+  return normalize({
+    groesse: ja(0.6) ? 120 : Math.round(z(90, 180)), haus: mitHang(q.haus), dach: { ...q.dach, ueber: z(0, 0.7), deckung: w(DECKUNGEN) }, neben: q.neben.map((n) => mitHang(n, n.w)), anbauten: [...q.anbauten, ...mal(0.3, 2, () => ({ art: w(['anbau', 'garage', 'winter', 'carport', 'erker']), ...ort(), b: z(2.5, 6), t: z(1.2, 4), h: z(2.3, 3.2), dach: w(ANBAUDACH) }))], seiten: auto(q.achsen), quelle: 'Test',
+    gauben: mal(0.4, 3, () => ({ art: w(GAUBEN), ...ort(), b: z(1, 3) })), dachfenster: mal(0.4, 3, () => ({ ...ort(), y: z(0.1, 0.9), b: z(0.6, 1.4), h: z(0.8, 1.6) })), balkone: mal(0.25, 2, () => ({ ...ort(), g: 1, b: z(2, 4), t: z(1, 1.8) })), schornstein: { an: ja(0.8), x: z(0.2, 0.8), y: z(0.2, 0.8) },
+    fassade: { unten: w(FASSADEN), oben: w(FASSADEN), laeden: ja(0.3), fenster: w(FENSTERARTEN) }, vordach: ja(0.35) ? w(VORDACH) : 'kein', winter: { schnee: ja(0.25), fenster: ja(0.3), kette: ja(0.3) }, licht: { teelicht: true, kabel: ja(0.3), wuerfel: nr % 900 },
+    garten: { rand: z(1, 2.6), hang, weg: ja(0.8), terrasse: ja(0.7), grenze: w(GRENZE), auto: ja(0.4) ? w(AUTOS) : 'kein', baeume: w(BAEUME), wuerfel: nr % 900 }, text: { vorn: ja(0.4) ? 'Zuhause' : '', nummer: ja(0.4) ? '12a' : '' }, druck: { schicht: w(SCHICHTEN) }, charge: '20261223-P1S',
+  });
 }

@@ -6,6 +6,10 @@
 import { DRUCK as D, SEITENFOLGE, OEFFNUNGEN, SEITEN, GAUBEN, ANBAUTEN, NEBEN, zufall } from '../params.js';
 import { fensterMasse, MIN_B, MIN_H } from './fenstermasse.js';
 import { stelle, MAX_PLATTE } from './grundstueck.js';
+import { feld, zuNah } from './lage.js';
+import { gelaende, hangEbene, hangGedreht, tiefe, vorDerWand, fussboden, kellerdecke, amHang, terrasseGeht, kellerfenster, nebenStufen } from './hang.js';
+import { rohbauEcht, traufeEcht, aufbautenEcht, oeffnungenEcht, lichtEcht, kaminEcht, wandBei, platzFuerLicht, netzInMm, aussenwaende, hausTiefe, dachrand } from './echtplan.js';
+import { hoehe } from './dachflaechen.js';
 
 const RAD = Math.PI / 180, W0 = D.wand;
 export const HANG = 40; // flachste Neigung (Grad), unter der Decken im Dach ohne Stützen frei gedruckt werden
@@ -160,9 +164,31 @@ export function autoOeffnungen(p, s, ctx) {
   return out.map((o) => ({ ...o, x: Math.round(o.x * 1e4) / 1e4, b: Math.round(o.b * 100) / 100 }));
 }
 
+/** Verteilte Fenster an den Hang anpassen: Terrassentüren nur, wo sie ins Freie führen, dazu Fenster im Untergeschoss. */
+function amHangVerteilt(P, s, L, belegt) {
+  if (!P.hang) return L; const { p, k } = P, r = P.R[s], n = p.seiten[s].n, out = [];
+  for (const o of L) { const u = o.x * r.len; if (o.a === 'terrasse' && o.g === 0 && !p.balkone.some((b) => b.seite === s && b.g === 0) && !terrasseGeht(P, r, u)) { const m = p.fassade.fenster === 'eins'; out.push({ a: 'fenster', g: 0, x: o.x, b: Math.min(o.b, m ? 2 : 1.2), h: m ? 1.55 : 1.35, br: m ? 0.7 : 0.9 }); } else out.push(o); }
+  const X = Array.from({ length: n }, (_, i) => (r.len * (i + 0.5)) / n).sort((a, b) => Math.abs(a - r.len / 2) - Math.abs(b - r.len / 2)), frei = (u, b) => u - b / 2 > 3.6 && u + b / 2 < r.len - 3.6 && !out.some((t) => t.g === 0 && (t.a === 'tuer' || t.a === 'terrasse') && Math.abs(t.x * r.len - u) < (t.b * k + b) / 2 + 2.4) && !belegt.some((q) => (q.g0 || 0) === 0 && u + b / 2 > q.x0 * k && u - b / 2 < q.x1 * k);
+  for (const o of kellerfenster(P, r, X, s === 'h' && p.garten.terrasse && !out.some((q) => q.a === 'terrasse' && q.g === 0), frei)) out.push({ a: o.a, g: -1, x: Math.round((o.u / r.len) * 1e4) / 1e4, b: Math.round((o.b / k) * 100) / 100, h: Math.round((o.h / k) * 100) / 100, br: Math.round(o.br * 100) / 100 });
+  return out.filter((o) => { if (o.g !== 0) return true; const v0 = P.zF[0] + (o.a === 'fenster' ? o.br * k : 0), X1 = { a: o.a, u: o.x * r.len, b: o.b * k, v0, v1: v0 + o.h * k, h: o.h * k }; return amHang(P, { r }, X1); });
+}
+
+/**
+ * Wie steil darf der Hang im Modell sein? Auf der Bergseite soll an jedem Gebäude noch gut ein halber Meter Wand unter der
+ * Traufe zu sehen sein. Ergebnis: Anteil (0 … 1), auf den die Steigung sinkt.
+ */
+function hangAnteil(p) {
+  const { hang } = p.garten; let s = 1; if (!hang.x && !hang.y) return s;
+  const dazu = (q, h) => { const P = { p: q, k: 1, echt: !!q.haus.echt }, L = q.haus.l, B = q.haus.b; P.R = rahmen(-L / 2, -B / 2, L / 2, B / 2); const N = P.echt ? netzInMm(q.haus, 1, 0) : null; if (N) P.waende = aussenwaende(N); const t = tuerpunkt(P, 0.3), o = q.dach.ueber + 0.1, E = hangEbene(h, t), g = ([x, y]) => gelaende({ hang: E }, x + Math.sign(x) * o, y + Math.sign(y) * o); // Gelände unter dem Dachrand
+    if (N) { const tief = hausTiefe(N, q.haus, q.dach.ueber, t, 1); for (const { p: R, z } of dachrand(N, q.dach.ueber, 1)) { const d = gelaende({ hang: E }, ...R) + tief; if (d > z) s = Math.min(s, Math.max(0.1, z / d)); } return; }
+    const z = q.haus.sh + q.haus.g * q.haus.gh + q.haus.ks - 0.75; for (const c of [[-L / 2, -B / 2], [L / 2, -B / 2], [L / 2, B / 2], [-L / 2, B / 2]]) { const d = g(c); if (d > z) s = Math.min(s, Math.max(0.1, z / d)); } };
+  dazu(p, hang); p.neben.forEach((q, i) => { if (q.art !== 'carport') { const n = nebenAngaben(p, q, 1e3, i); dazu(n, n.garten.hang); } }); return s;
+}
+
 /** Bauplan des ganzen Modells. Hinweise stehen in plan.hinweise (Texte für die Oberfläche). */
 export function bauplan(p) {
-  const hin = [], H = p.haus, lang = Math.max(H.l, H.b), kurz = Math.min(H.l, H.b), noetig = (WMIN * lang) / kurz, sag = (L) => (text, art = 'info') => { if (!L.some((h) => h.text === text)) L.push({ art, text }); };
+  const flacher = hangAnteil(p); if (flacher < 0.995) { const r = (v) => Math.round(v * flacher * 10) / 10, { x, y } = p.garten.hang, zahl = (a, b) => Math.hypot(a, b).toFixed(0); const mit = (q) => (q.echt && q.echt.hang ? { ...q, echt: { ...q.echt, hang: { x: r(q.echt.hang.x), y: r(q.echt.hang.y) } } } : q); p = { ...p, haus: mit(p.haus), neben: p.neben.map(mit), garten: { ...p.garten, hang: { x: r(x), y: r(y) } }, hangHinweis: `Der Hang ist im Modell flacher, ${zahl(r(x), r(y))} statt ${zahl(x, y)} %. Sonst läge die Dachkante auf der Bergseite im Boden.` }; }
+  const hin = p.hangHinweis ? [{ art: 'info', text: p.hangHinweis }] : [], H = p.haus, lang = Math.max(H.l, H.b), kurz = H.echt ? platzFuerLicht(H) : Math.min(H.l, H.b), noetig = (WMIN * lang) / kurz, sag = (L) => (text, art = 'info') => { if (!L.some((h) => h.text === text)) L.push({ art, text }); };
   let groesse = p.groesse, eng = 1;
   if (p.licht.teelicht && groesse < noetig) { groesse = Math.min(180, Math.ceil(noetig)); hin.push({ art: 'info', text: `Das Haus wird ${groesse} mm lang gedruckt, damit das Teelicht hineinpasst.` }); }
   const kante = (P) => Math.max(P.platte.x1 - P.platte.x0, P.platte.y1 - P.platte.y0);
@@ -183,75 +209,54 @@ export function bauplan(p) {
   return stelle(baue(p, groesse, hin), eng, sag(hin));
 }
 
-/** Angaben eines freistehenden Gebäudes als vollständiger Datensatz wie beim Haupthaus. Kleine Gebäude haben keinen Sockel. */
-function nebenAngaben(p, q, k, nr) {
-  const kl = q.art !== 'haus', F = p.fassade, stoff = (m) => (kl && m === 'fachwerk' ? 'putz' : m), min = (v, m) => Math.max(v, m / k), l = min(q.l, kl ? 15 : 24), b = min(q.b, kl ? 15 : 24), gegen = { v: 'h', h: 'v', r: 'l', l: 'r' }[q.an] || '';
-  const haus = kl ? { l, b, g: 1, gh: min(q.h, 13), sh: 0, ks: 0 } : { l, b, g: q.g, gh: q.gh, sh: q.sh, ks: q.ks }; haus.brand = q.brand + gegen;
-  const leer = { auto: false, n: 0, tuer: null, liste: [] }, seiten = { v: { ...leer }, r: { ...leer }, h: { ...leer }, l: { ...leer } }, dazu = (s, a, x, bb, h, br = 0) => { seiten[s].liste = [...seiten[s].liste, { a, g: 0, x, b: bb, h, br }]; };
-  if (q.art === 'garage') { // Tor vorn, hinten ein kleines Fenster
-    const lm = l * k, weit = (n) => (lm - 7.6 - (n - 1) * 2.2) / n, n = q.l >= 5.2 && weit(2) > 13 ? 2 : 1, bt = Math.min((n === 1 && q.l > 3.8 ? 3 : 2.5) * k, weit(n)), sp = Math.min(0.55 * k, n > 1 ? lm - 7.6 - n * bt : 0);
-    for (let i = 0; i < n; i++) dazu('v', 'tor', 0.5 + ((i - (n - 1) / 2) * (bt + sp)) / lm, bt / k, Math.min(2.15, q.h - 0.35)); if (q.l > 2.6 && q.h > 2.2) dazu('h', 'fenster', 0.5, 1, 0.6, Math.min(1.3, q.h - 1.2));
-  } else if (q.art === 'schuppen') { dazu('v', 'tuer', q.l > 2.4 ? 0.32 : 0.5, 0.95, Math.min(1.95, q.h - 0.25)); if (q.l > 2.4) dazu('v', 'fenster', 0.73, 0.8, 0.7, Math.min(1, q.h - 1)); } else for (const s of SEITENFOLGE) seiten[s] = { auto: true, n: q.n[s], tuer: q.tuer === s ? 0.5 : null };
-  return { ...p, haus, dach: q.dach, gauben: [], dachfenster: [], anbauten: q.anbauten || [], balkone: [], neben: [], vordach: 'kein', seiten, schornstein: { an: !kl, x: { l: 0.74, r: 0.26 }[q.an] || 0.5, y: 0.5 }, fassade: { ...F, unten: stoff(F.unten), oben: stoff(F.oben), laeden: F.laeden && !kl }, garten: { ...p.garten, terrasse: false }, text: { vorn: '', nummer: '', unten1: '', unten2: '' }, licht: { ...p.licht, wuerfel: p.licht.wuerfel + 100 * (nr + 1) } };
+/** Rasen vor der Haustür (oder dem Tor, sonst vor der Mitte der Vorderseite): Dort ist das Gelände auf Höhe 0. */
+function tuerpunkt(P, vor = 3) {
+  const stellen = (a) => SEITENFOLGE.flatMap((s) => { const e = P.p.seiten[s], o = e.auto ? (a === 'tuer' && e.tuer != null ? { x: e.tuer } : null) : (e.liste || []).find((q) => q.a === a && !(q.g > 0)); return o ? [[s, o.x]] : []; }), [s, x] = [...stellen('tuer'), ...stellen('tor'), ['v', 0.5]][0];
+  if (P.echt) { const q = wandBei(P, s, x) || wandBei(P, 'v', 0.5); return ort(q.w.r, q.u, vor); } return ort(P.R[s], x * P.R[s].len, vor);
 }
-/** Plan eines freistehenden Gebäudes in eigener Lage: Mitte bei 0, vorn −y. */
-function nebenbau(p, q, k, nr, name) {
-  let B; const kl = q.art !== 'haus', X = [];
-  if (q.art === 'carport') {
-    const l = Math.max(q.l * k, 14), b = Math.max(q.b * k, 14), A = { art: 'carport', i: 0, seite: 'v', x0: -l / 2, y0: -b / 2, x1: l / 2, y1: b / 2, z: Math.max(q.h * k, 12), form: 'flach', neig: 0, ue: 0 };
-    B = { p, k, L: l, B: b, brand: new Set(), dach: null, waende: [], anbauten: [], carports: [A], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], teelichter: [], pfosten: pfosten(l / 2, b / 2), kabel: null, boden: -D.rasen };
-  } else { const pn = nebenAngaben(p, q, k, nr); B = baue(pn, k * Math.max(pn.haus.l, pn.haus.b), X, true); B.dunkel = !B.teelichter.length && !B.kabel; }
-  return Object.assign(B, { q, nr, name, klein: kl, meldungen: X.filter((h) => /Teelichtplatz/.test(h.text)), kasten: [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2] });
+/** Gelände festlegen und das Haus so tief gründen, dass keine Ecke (auch der Anbauten) über dem Boden hängt. */
+function amHangStehen(P, tuer, ecken) {
+  const { p, k, R } = P; P.tuer = tuer; P.hang = hangEbene(p.garten.hang, tuer); if (!P.hang) return;
+  const an = p.anbauten.filter((q) => q.art !== 'erker' || !q.g).flatMap((q) => { const r = R[q.seite], b = Math.max(q.b * k, 16), t = Math.max(q.t * k, 14); return [-1, 1].map((e) => ort(r, q.x * r.len + (e * b) / 2, t)); }); P.boden = -D.rasen - tiefe(P, [...ecken, ...an]);
 }
 
-/** Plan eines Gebäudes in eigener Lage. teil: freistehendes Gebäude neben dem Haupthaus. */
-function baue(p, groesse, hin, teil = false) {
-  const H = p.haus, k = groesse / Math.max(H.l, H.b), W = D.wand, L = H.l * k, B = H.b * k;
-  const zF = []; for (let g = 0; g <= H.g + 1; g++) zF.push((H.sh + g * H.gh) * k); // Fußböden
-  const F = p.dach.form, zT = (H.sh + H.g * H.gh + H.ks) * k; // Traufe
-  // Dach in eigener Lage (First längs x); dreh: Vierteldrehungen gegen den Uhrzeigersinn
-  let dreh = p.dach.dreh; const brand = new Set([...(H.brand || ''), ...p.neben.map((q) => q.an).filter(Boolean)]); // Seiten, an denen ein Nachbarhaus Wand an Wand steht
-  if (['walm', 'zelt', 'mansard'].includes(F)) { const lr = brand.has('l') || brand.has('r'), vh = brand.has('v') || brand.has('h'); dreh = lr !== vh ? (lr ? 0 : 1) : L >= B ? 0 : 1; }
-  const quer = dreh % 2 === 1, a = (quer ? B : L) / 2, b = (quer ? L : B) / 2, idx = (s) => SEITENFOLGE.indexOf(s), eigen = (s) => (idx(s) - dreh + 4) % 4; // Seite im Achsenkreuz des Dachs
-  const zu = (c) => SEITENFOLGE.some((s) => brand.has(s) && eigen(s) === c), ohneRand = zu(0) || zu(2) || (brand.size && ['flach', 'pult'].includes(F)); // an der gemeinsamen Wand steht kein Dach über
-  const dach = dachplan({ form: F, neigung: p.dach.neigung, a, b, ueber: ohneRand ? 0 : p.dach.ueber * k, deckung: p.dach.deckung, k, brand: [zu(3), zu(1)] });
-  dach.dreh = dreh; dach.z = zT; dach.senkrecht = !!ohneRand; // Pultdach neben einem Nachbarhaus: untere Kante senkrecht abgeschnitten
-  const R = rahmen(-L / 2, -B / 2, L / 2, B / 2), nachbar = { v: ['l', 'r'], r: ['v', 'h'], h: ['r', 'l'], l: ['h', 'v'] }; // Seiten am linken und rechten Ende einer Wand
-  const P = { p, k, groesse, L, B, W, zF, zT, dach, R, eigen, brand, hinweise: hin, waende: [], anbauten: [], carports: [], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], boden: -D.rasen, kasten: [-L / 2, -B / 2, L / 2, B / 2] };
-  const hinweis = (text, art = 'info') => { if (!hin.some((h) => h.text === text)) hin.push({ art, text }); };
-
-  // ------------------------------------------------------------------ Anbauten
+/** Anbauten und Carports an ihre Wand setzen und unter die Traufe bringen. */
+function anbautenPlan(P, hinweis) {
+  const { p, k, R, dach, zT, zF, brand, eigen } = P, H = p.haus, nachbar = { v: ['l', 'r'], r: ['v', 'h'], h: ['r', 'l'], l: ['h', 'v'] }; // Seiten am linken und rechten Ende einer Wand
+  // Häuser aus der Adresssuche: Steht dort schon ein anderer Teil des Hauses?
+  const besetzt = (r, u, bb, tt, ue, z) => { const Q = feld(r, u - ue, u + bb + ue, 0.4, tt + ue); return P.stuecke.some((x) => zuNah(x.Q, Q, 0.3)) || P.raender.some((x) => x.z0 < z + 0.3 && zuNah(x.Q, Q, 0.2)); }; // auch unter tieferen Dachkanten daneben ist kein Platz
   // Platz neben den schon gesetzten Anbauten, samt Dachüberständen (ue). Ein Querbau trägt sein Dach höher, dort zählt nur die Wand
   const frei = (x0, y0, x1, y1, ue, quer = false) => !P.anbauten.concat(P.carports).some((z) => { const g = (quer === (z.art === 'quer') ? ue + z.ue : quer ? z.ue : ue) + 0.35; return z.x0 < x1 + g && z.x1 > x0 - g && z.y0 < y1 + g && z.y1 > y0 - g; });
   // Lage längs der Wand: wie gewünscht oder ein kleines Stück daneben, wenn es dort am Nachbarn klemmt
-  const platz = (s, u, bb, tt, w0, ue, quer) => {
-    const r = R[s], lo = brand.has(nachbar[s][0]) ? ue + 0.6 : 0, hi = brand.has(nachbar[s][1]) ? r.len - ue - 0.6 : r.len; // neben einem Nachbarhaus bleibt sein Dach vor der eigenen Wand
+  const platz = (s, r, u, bb, tt, w0, ue, quer, oben = 0) => {
+    const lo = brand.has(nachbar[s][0]) ? ue + 0.6 : 0, hi = brand.has(nachbar[s][1]) ? r.len - ue - 0.6 : r.len; // neben einem Nachbarhaus bleibt sein Dach vor der eigenen Wand
     u = klemm(u, lo, hi - bb);
     for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
       const u0 = u + d; if (u0 < lo - 1e-6 || u0 + bb > hi + 1e-6) continue;
       const c = ort(r, u0, w0), e = ort(r, u0 + bb, tt), x0 = Math.min(c[0], e[0]), x1 = Math.max(c[0], e[0]), y0 = Math.min(c[1], e[1]), y1 = Math.max(c[1], e[1]);
-      if (frei(x0, y0, x1, y1, ue, quer)) return { u0, u1: u0 + bb, x0, y0, x1, y1 };
+      if (frei(x0, y0, x1, y1, ue, quer) && !(P.echt && besetzt(r, u0, bb, tt, ue, oben))) return { u0, u1: u0 + bb, x0, y0, x1, y1 };
     }
     return null;
   };
   p.anbauten.forEach((q0, i) => {
-    let q = q0; const s = q.seite, r = R[s]; if (brand.has(s)) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Dort steht das Nachbarhaus.`, 'warn'); return; }
-    const traufe = zT - 0.8 - (dach.typ === 'platte' ? dach.o * dach.t : 0); // tiefster Punkt des Hauptdachs
+    let q = q0; const s = q.seite, o0 = P.echt ? wandBei(P, s, q.x) : null, w = o0 && o0.w, r = w ? w.r : R[s], um = o0 ? o0.u : q.x * r.len; if (w && Math.min(Math.abs(r.u[0]), Math.abs(r.u[1])) > 0.01) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Das geht nur an Wänden, die gerade zum Haus stehen.`, 'warn'); return; }
+    if (w ? w.brand : brand.has(s)) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Dort steht das Nachbarhaus.`, 'warn'); return; }
+    const traufe = w ? traufeEcht(P, w, um, q.b * k) - 0.8 : zT - 0.8 - (dach.typ === 'platte' ? dach.o * dach.t : 0); // tiefster Punkt des Hauptdachs
     if (q.art === 'quer') { // Querbau: gleiche Traufe, eigener Giebel, sein Dach geht ins Hauptdach über
       const ci = eigen(s), xSeite = ci % 2 === 1, name = `Querbau ${SEITEN[s].toLowerCase()}`;
-      if (dach.typ === 'platte' || (xSeite && dach.enden[ci === 1 ? 1 : 0] !== 'walm')) { hinweis(`${name}: Er braucht eine Dachfläche über sich. Hier wird daraus ein einfacher Anbau.`); q = { ...q, art: 'anbau', dach: 'flach', h: Math.min(q.h, 3) }; } else {
+      if (w || dach.typ === 'platte' || (xSeite && dach.enden[ci === 1 ? 1 : 0] !== 'walm')) { hinweis(`${name}: Er braucht eine Dachfläche über sich. Hier wird daraus ein einfacher Anbau.`); q = { ...q, art: 'anbau', dach: 'flach', h: Math.min(q.h, 3) }; } else {
         const lin = xSeite ? dach.xaussen : dach.aussen, lic = xSeite ? dach.xlicht : dach.licht, tief = xSeite ? dach.a : dach.b, bb = klemm(q.b * k, 18, r.len), tt = Math.max(6, q.t * k), u0 = klemm(q.x * r.len - bb / 2, 0, r.len - bb);
         const hoch = (g) => dach.c0 + (bb / 2 + dach.o) * Math.tan(g * RAD); let pq = Math.min(dach.form === 'mansard' ? 45 : dach.p, 55); while (hoch(pq) > dach.hf + 0.01 && pq > 20) pq -= 0.5;
         if (hoch(pq) > dach.hf + 0.01) { hinweis(`${name}: zu breit für die Höhe des Dachs, er fehlt deshalb.`, 'warn'); return; }
         const d = dachplan({ form: 'sattel', neigung: pq, a: 30, b: bb / 2, ueber: dach.o, deckung: dach.deckung, enden: ['wand', 'giebel'], k }), t = Math.tan(pq * RAD), H1 = dach.H * Math.hypot(1, t); d.c0 = dach.c0; d.hf = hoch(pq); d.H = dach.H; d.aussen = [{ r0: bb / 2 + dach.o, z0: dach.c0, t }]; d.unten = [{ r0: bb / 2 + dach.o, z0: dach.c0 - H1, t }];
         const q40 = Math.tan(HANG * RAD); d.licht = t >= q40 ? d.unten.slice() : [{ r0: 0, z0: d.hf - H1, t: q40 }];
-        const X = platz(s, u0, bb, tt, 0, dach.o, true);
+        const X = platz(s, r, u0, bb, tt, 0, dach.o, true);
         if (!X) { hinweis(`${name}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
-        P.anbauten.push({ art: 'quer', i, seite: s, ...X, tief: tt, z: zT, form: 'quer', neig: pq, d, ue: dach.o }); P.gauben.push({ art: 'quer', i: 100 + i, seite: s, ci, name, tief, lin, lic, u: X.u0 + bb / 2, b: bb, z: 0, d, vor: tt }); return;
+        P.anbauten.push({ art: 'quer', i, seite: s, r, ...X, tief: tt, z: zT, form: 'quer', neig: pq, d, ue: dach.o }); P.gauben.push({ art: 'quer', i: 100 + i, seite: s, ci, name, tief, lin, lic, u: X.u0 + bb / 2, b: bb, z: 0, d, vor: tt }); return;
       }
     }
     const carport = q.art === 'carport', erker = q.art === 'erker', stock = erker ? Math.min(q.g || 0, H.g - 1) : 0, unten = stock ? zF[stock] + 1.8 : P.boden; // Erker im Obergeschoss: unten eine Schräge von 45°
-    let bb = Math.min(q.b * k, r.len), tt = q.t * k, hh = q.h * k + (stock ? zF[stock] : 0);
+    let bb = Math.min(q.b * k, r.len), tt = q.t * k; const zA = stock || !P.hang ? 0 : ((z) => (carport || q.art === 'garage' ? z : Math.max(0, z)))(gelaende(P, ...ort(r, um, Math.max(tt, 14) / 2))); let hh = q.h * k + (stock ? zF[stock] : zA); // zA: Gelände am Anbau
     const bmin = carport ? 14 : 16; bb = Math.min(r.len, Math.max(bmin, bb)); tt = Math.max(erker ? 8.6 : 14, tt);
     let form = carport ? 'flach' : q.dach, neig = form === 'sattel' ? 40 : form === 'pult' ? 14 : 0;
     // Der Anbau bleibt unter der Traufe des Haupthauses
@@ -266,11 +271,87 @@ function baue(p, groesse, hin, teil = false) {
       if (hh - Math.max(0, unten) < 9) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Dafür ist die Hauswand zu niedrig.`, 'warn'); return; }
       if (!erker) hinweis(`${ANBAUTEN[q.art]}: Höhe auf ${(hh / k).toFixed(1).replace('.', ',')} m begrenzt, damit das Dach unter die Traufe passt.`);
     }
-    const ue = ueber(form), X = platz(s, klemm(q.x * r.len - bb / 2, 0, r.len - bb), bb, tt, carport ? 0.25 : 0, ue, false); // ein Carport steht mit etwas Luft vor der Wand
+    const ue = ueber(form), X = platz(s, r, klemm(um - bb / 2, 0, r.len - bb), bb, tt, carport ? 0.25 : 0, ue, false, hh + dachHoch(form, neig)); // ein Carport steht mit etwas Luft vor der Wand
     if (!X) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: überschneidet sich mit einem anderen Anbau und fehlt deshalb.`, 'warn'); return; }
-    const A = { art: q.art, i, seite: s, ...X, tief: tt, z: hh, form, neig, ue, stock, unten, k0: stock ? unten - tt : unten }; // k0: hier beginnt die Schräge unter dem Erker
+    if (P.hang && Math.max(...[[X.x0 - ue, X.y0 - ue], [X.x1 + ue, X.y0 - ue], [X.x1 + ue, X.y1 + ue], [X.x0 - ue, X.y1 + ue]].map(([x, y]) => gelaende(P, x, y))) > (stock ? unten - tt - 1 : hh - 2.2)) { hinweis(`${ANBAUTEN[q.art]} ${SEITEN[s].toLowerCase()}: Dort steigt der Hang bis ans Dach, er fehlt deshalb.`, 'warn'); return; }
+    const A = { art: q.art, i, seite: s, r, w, ...X, tief: tt, z: hh, form, neig, ue, stock, unten, zA, k0: stock ? unten - tt : unten }; // k0: hier beginnt die Schräge unter dem Erker
+    if (carport) A.zb = P.hang ? Math.min(...pfosten((A.x1 - A.x0) / 2, (A.y1 - A.y0) / 2).map(([x, y]) => gelaende(P, x + (A.x0 + A.x1) / 2, y + (A.y0 + A.y1) / 2))) - 2.6 : -2.6; // Unterkante der Pfosten
     (carport ? P.carports : P.anbauten).push(A);
   });
+}
+
+/** Außenwände der Anbauten, ihr Dach und der Durchgang fürs Licht in der Hauswand. */
+function anbauWaende(P) {
+  const W = D.wand;
+  const { p, k } = P;
+  for (const A of P.anbauten) {
+    const r0 = A.r, U = r0.u, N = r0.n, o3 = (u, w) => ort(r0, u, w);
+    // drei Außenwände: links, außen, rechts (von außen gesehen)
+    const wl = { o: o3(A.u0, 0), u: [N[0], N[1]], n: [-U[0], -U[1]], len: A.tief }, wa = { o: o3(A.u0, A.tief), u: [U[0], U[1]], n: [N[0], N[1]], len: A.u1 - A.u0 }, wr = { o: o3(A.u1, A.tief), u: [-N[0], -N[1]], n: [U[0], U[1]], len: A.tief };
+    const T = Math.tan(A.neig * RAD), bb = A.u1 - A.u0;
+    let ob = { l: [[0, 0], [A.tief, 0]], a: [[0, 0], [bb, 0]], r: [[0, 0], [A.tief, 0]] };
+    if (A.form === 'quer') { const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
+    else if (A.form === 'pult') { A.d = { typ: 'platte', form: 'pult', p: A.neig, t: T, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: A.tief * T, deckung: p.dach.deckung === 'reet' ? 'pfannen' : p.dach.deckung, wand: true }; ob.l = [[0, A.tief * T], [A.tief, 0]]; ob.r = [[0, 0], [A.tief, A.tief * T]]; }
+    else if (A.form === 'sattel') { A.d = dachplan({ form: 'sattel', neigung: A.neig, a: A.tief / 2, b: bb / 2, ueber: A.ue, enden: ['wand', 'giebel'], deckung: p.dach.deckung, k }); const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
+    else A.d = { typ: 'platte', form: 'flach', p: 0, t: 0, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: 0, deckung: 'glatt', wand: true };
+    A.winter = A.art === 'winter';
+    for (const [id, r] of [['l', wl], ['a', wa], ['r', wr]]) {
+      const O = ob[id], w = { id: `A${A.i}${id}`, r, len: r.len, oben: O, anbau: A, lage: id, ...(A.stock ? {} : { boden: P.boden }), umriss: [[0, A.stock ? A.unten : P.boden], [r.len, A.stock ? A.unten : P.boden], ...O.slice().reverse().map(([u, z]) => [u, A.z + z])], oeffnungen: [] };
+      anbauOeffnungen(P, A, w, id); if (P.hang) w.oeffnungen = w.oeffnungen.filter((o) => { if (o.a === 'tor') { const z = vorDerWand(P, r, o.u - o.b / 2, o.u + o.b / 2)[1] + 0.4; o.v1 += z - o.v0; o.v0 = z; if (o.v1 > A.z - 1.6) o.v1 = A.z - 1.6; o.h = o.v1 - o.v0; return o.h > 1.5 * k; } return amHang(P, w, o); }); P.waende.push(w);
+    }
+    // Durchgang fürs Licht in der Hauptwand
+    const { w } = A;
+    if (A.art === 'quer') { (w.durchgang ||= []).push([[A.u0 + W + 0.5, P.boden + 3.4], [A.u1 - W - 0.5, P.boden + 3.4], [A.u1 - W - 0.5, 900], [A.u0 + W + 0.5, 900]]); (w.maske ||= []).push([A.u0, A.u1, 900]); continue; }
+    const m = (A.u0 + A.u1) / 2, vu = A.stock ? A.unten + 1.4 : P.boden + 3.4, top = A.z - 1.6, br = Math.min(A.u1 - A.u0 - 2 * W - 2.8, 7 + 2 * Math.max(0, top - vu - 3.4)), i0 = m - br / 2, i1 = m + br / 2, spitz = Math.min((br - 7) / 2, top - vu - 3.4);
+    if (br > 5) { const e = Math.max(0, spitz); (w.durchgang ||= []).push([[i0, vu], [i1, vu], [i1, top - e], [i1 - e, top], [i0 + e, top], [i0, top - e]]); }
+    (w.maske ||= []).push([A.u0, A.u1, A.z + (A.form === 'flach' ? 3.2 : 0.2), A.stock ? A.k0 - 0.3 : -5]);
+    // Wo das Dach des Anbaus an der Hauswand liegt, bleibt sie glatt: kein Gesims, keine Fensterbank, kein Laden
+    const e = A.ue + 0.4, x0 = A.u0 - e, x1 = A.u1 + e, z = A.z - 0.3; A.oben = A.z + (A.d.typ === 'platte' ? A.d.hoch + 3.8 : A.d.hf + (A.d.deckung === 'reet' ? 1.7 : 1.0));
+    (w.frei ||= []).push(A.form === 'sattel' ? [[x0, z], [x1, z], [x1, z + A.d.c0 + 0.9], [m + 1.8, A.oben + 0.3], [m - 1.8, A.oben + 0.3], [x0, z + A.d.c0 + 0.9]] : [[x0, z + A.d.hoch - 0.4], [x1, z + A.d.hoch - 0.4], [x1, A.oben], [x0, A.oben]]);
+  }
+  for (const A of P.carports) (A.w.frei ||= []).push([[A.u0 - 0.4, A.z - 1.2], [A.u1 + 0.4, A.z - 1.2], [A.u1 + 0.4, A.z + 2.3], [A.u0 - 0.4, A.z + 2.3]]);
+}
+
+/** Angaben eines freistehenden Gebäudes als vollständiger Datensatz wie beim Haupthaus. Kleine Gebäude haben keinen Sockel. */
+function nebenAngaben(p, q, k, nr) {
+  const kl = q.art !== 'haus', F = p.fassade, stoff = (m) => (kl && m === 'fachwerk' ? 'putz' : m), min = (v, m) => Math.max(v, m / k), l = min(q.l, kl ? 15 : 24), b = min(q.b, kl ? 15 : 24), gegen = { v: 'h', h: 'v', r: 'l', l: 'r' }[q.an] || '';
+  const haus = { ...(kl ? { l, b, g: 1, gh: min(q.h, 13), sh: 0, ks: 0 } : { l, b, g: q.g, gh: q.gh, sh: q.sh, ks: q.ks }), ...(q.echt ? { echt: q.echt } : {}) }; haus.brand = q.brand + gegen;
+  const leer = { auto: false, n: 0, tuer: null, liste: [] }, seiten = { v: { ...leer }, r: { ...leer }, h: { ...leer }, l: { ...leer } }, dazu = (s, a, x, bb, h, br = 0) => { seiten[s].liste = [...seiten[s].liste, { a, g: 0, x, b: bb, h, br }]; };
+  if (q.art === 'garage') { // Tor vorn, hinten ein kleines Fenster
+    const lm = l * k, weit = (n) => (lm - 7.6 - (n - 1) * 2.2) / n, n = q.l >= 5.2 && weit(2) > 13 ? 2 : 1, bt = Math.min((n === 1 && q.l > 3.8 ? 3 : 2.5) * k, weit(n)), sp = Math.min(0.55 * k, n > 1 ? lm - 7.6 - n * bt : 0);
+    for (let i = 0; i < n; i++) dazu('v', 'tor', 0.5 + ((i - (n - 1) / 2) * (bt + sp)) / lm, bt / k, Math.min(2.15, q.h - 0.35)); if (q.l > 2.6 && q.h > 2.2) dazu('h', 'fenster', 0.5, 1, 0.6, Math.min(1.3, q.h - 1.2));
+  } else if (q.art === 'schuppen') { dazu('v', 'tuer', q.l > 2.4 ? 0.32 : 0.5, 0.95, Math.min(1.95, q.h - 0.25)); if (q.l > 2.4) dazu('v', 'fenster', 0.73, 0.8, 0.7, Math.min(1, q.h - 1)); } else for (const s of SEITENFOLGE) seiten[s] = { auto: true, n: q.n[s], tuer: q.tuer === s ? 0.5 : null };
+  return { ...p, haus, dach: q.dach, gauben: [], dachfenster: [], anbauten: q.anbauten || [], balkone: [], neben: [], vordach: 'kein', seiten, schornstein: { an: !kl, x: { l: 0.74, r: 0.26 }[q.an] || 0.5, y: 0.5 }, fassade: { ...F, unten: stoff(F.unten), oben: stoff(F.oben), laeden: F.laeden && !kl }, garten: { ...p.garten, terrasse: false, hang: hangGedreht(p.garten.hang, q.an ? 0 : q.w) }, text: { vorn: '', nummer: '', unten1: '', unten2: '' }, licht: { ...p.licht, wuerfel: p.licht.wuerfel + 100 * (nr + 1) } };
+}
+/** Plan eines freistehenden Gebäudes in eigener Lage: Mitte bei 0, vorn −y. */
+function nebenbau(p, q, k, nr, name) {
+  let B; const kl = q.art !== 'haus', X = [];
+  if (q.art === 'carport') {
+    const l = Math.max(q.l * k, 14), b = Math.max(q.b * k, 14), A = { art: 'carport', i: 0, seite: 'v', x0: -l / 2, y0: -b / 2, x1: l / 2, y1: b / 2, z: Math.max(q.h * k, 12), form: 'flach', neig: 0, ue: 0, zb: -2.6 };
+    B = { p, k, L: l, B: b, brand: new Set(), dach: null, waende: [], anbauten: [], carports: [A], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], teelichter: [], pfosten: pfosten(l / 2, b / 2), kabel: null, boden: -D.rasen, tuer: [0, 0] };
+    B.hang = hangEbene(hangGedreht(p.garten.hang, q.w), [0, 0]); if (B.hang) A.zb = Math.min(...B.pfosten.map(([x, y]) => gelaende(B, x, y))) - 2.6;
+  } else { const pn = nebenAngaben(p, q, k, nr); B = baue(pn, k * Math.max(pn.haus.l, pn.haus.b), X, true); B.dunkel = !B.teelichter.length && !B.kabel; }
+  return Object.assign(B, { q, nr, name, klein: kl, meldungen: X.filter((h) => /Teelichtplatz/.test(h.text)), kasten: [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2] });
+}
+
+/** Plan eines Gebäudes in eigener Lage. teil: freistehendes Gebäude neben dem Haupthaus. */
+function baue(p, groesse, hin, teil = false) {
+  if (p.haus.echt) return baueEcht(p, groesse, hin, teil); const H = p.haus, k = groesse / Math.max(H.l, H.b), W = D.wand, L = H.l * k, B = H.b * k;
+  const zF = []; for (let g = 0; g <= H.g + 1; g++) zF.push((H.sh + g * H.gh) * k); // Fußböden
+  const F = p.dach.form, zT = (H.sh + H.g * H.gh + H.ks) * k; // Traufe
+  // Dach in eigener Lage (First längs x); dreh: Vierteldrehungen gegen den Uhrzeigersinn
+  let dreh = p.dach.dreh; const brand = new Set([...(H.brand || ''), ...p.neben.map((q) => q.an).filter(Boolean)]); // Seiten, an denen ein Nachbarhaus Wand an Wand steht
+  if (['walm', 'zelt', 'mansard'].includes(F)) { const lr = brand.has('l') || brand.has('r'), vh = brand.has('v') || brand.has('h'); dreh = lr !== vh ? (lr ? 0 : 1) : L >= B ? 0 : 1; }
+  const quer = dreh % 2 === 1, a = (quer ? B : L) / 2, b = (quer ? L : B) / 2, idx = (s) => SEITENFOLGE.indexOf(s), eigen = (s) => (idx(s) - dreh + 4) % 4; // Seite im Achsenkreuz des Dachs
+  const zu = (c) => SEITENFOLGE.some((s) => brand.has(s) && eigen(s) === c), ohneRand = zu(0) || zu(2) || (brand.size && ['flach', 'pult'].includes(F)); // an der gemeinsamen Wand steht kein Dach über
+  const dach = dachplan({ form: F, neigung: p.dach.neigung, a, b, ueber: ohneRand ? 0 : p.dach.ueber * k, deckung: p.dach.deckung, k, brand: [zu(3), zu(1)] });
+  dach.dreh = dreh; dach.z = zT; dach.senkrecht = !!ohneRand; // Pultdach neben einem Nachbarhaus: untere Kante senkrecht abgeschnitten
+  const R = rahmen(-L / 2, -B / 2, L / 2, B / 2);
+  const P = { p, k, groesse, L, B, W, zF, zT, dach, R, eigen, brand, hinweise: hin, waende: [], anbauten: [], carports: [], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], boden: -D.rasen, kasten: [-L / 2, -B / 2, L / 2, B / 2] };
+  const hinweis = (text, art = 'info') => { if (!hin.some((h) => h.text === text)) hin.push({ art, text }); };
+  amHangStehen(P, tuerpunkt(P), [[-L / 2, -B / 2], [L / 2, -B / 2], [L / 2, B / 2], [-L / 2, B / 2]]);
+
+  anbautenPlan(P, hinweis);
 
   // ------------------------------------------------------------------ Wandumrisse des Haupthauses
   const giebel = {}, zwerch = {};
@@ -285,7 +366,7 @@ function baue(p, groesse, hin, teil = false) {
       oben = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < r.len - 1e-6 ? [[r.len, 0]] : [])];
       if (Math.max(...g.map((q) => q[1])) > 6) giebel[s] = { x: 0.5 };
     }
-    P.waende.push({ id: s, seite: s, r, len: r.len, oben, haupt: true, umriss: [[0, P.boden], [r.len, P.boden], ...oben.slice().reverse().map(([u, z]) => [u, zT + z])] });
+    P.waende.push({ id: s, seite: s, r, len: r.len, oben, haupt: true, boden: P.boden, umriss: [[0, P.boden], [r.len, P.boden], ...oben.slice().reverse().map(([u, z]) => [u, zT + z])] });
   }
 
   // ------------------------------------------------------------------ Schornstein, in der Lage des Dachs
@@ -368,17 +449,18 @@ function baue(p, groesse, hin, teil = false) {
     return true;
   };
   const ctx = { belegt, giebel, zwerch, imLicht };
-  P.auto = (s) => autoOeffnungen(p, s, ctx);
+  P.auto = (s) => amHangVerteilt(P, s, autoOeffnungen(p, s, ctx), belegt[s] || []);
   for (const w of P.waende) {
     const s = w.id, liste = brand.has(s) ? [] : p.seiten[s].auto ? P.auto(s) : p.seiten[s].liste || [], fertig = [];
     if (brand.has(s)) { w.brand = true; (w.frei ||= []).push([[-1, P.boden - 1], [w.len + 1, P.boden - 1], [w.len + 1, 999], [-1, 999]]); if (!p.seiten[s].auto && (p.seiten[s].liste || []).length) hinweis('An der Wand zum Nachbarhaus gibt es keine Fenster.'); }
     const hoeheBei = (u) => { let z = wandhoehe(w.oben, u); for (const c of w.zusatz || []) z = Math.max(z, hoeheKontur(c, u) - zT); return zT + z; };
     for (const [nr, o] of liste.entries()) {
       const bb = klemm(o.b * k, 5.5, w.len - 7), boden = o.a === 'tuer' || o.a === 'tor' || o.a === 'terrasse', u = klemm(o.x * w.len, bb / 2 + 3.6, w.len - bb / 2 - 3.6);
-      const v0 = zF[o.g] + (boden ? (o.g ? 0.6 : 0) : Math.max(o.br * k, 1.4)); let v1 = v0 + o.h * k;
-      const decke = Math.min(o.g < H.g - 1 ? zF[o.g + 1] - 1.8 : Infinity, Math.min(hoeheBei(u - bb / 2 - 1.2), hoeheBei(u), hoeheBei(u + bb / 2 + 1.2)) - 1.8);
+      const v0 = o.g < 0 ? fussboden(P, -1) + Math.max(0, o.br) * k : zF[o.g] + (boden ? (o.g ? 0.6 : 0) : Math.max(o.br * k, 1.4)); let v1 = v0 + o.h * k;
+      const decke = Math.min(o.g < 0 ? kellerdecke(P) : o.g < H.g - 1 ? zF[o.g + 1] - 1.8 : Infinity, Math.min(hoeheBei(u - bb / 2 - 1.2), hoeheBei(u), hoeheBei(u + bb / 2 + 1.2)) - 1.8);
       v1 = Math.min(v1, decke); for (const A of P.anbauten) if (A.stock && A.seite === s && u + bb / 2 > A.u0 - 0.8 && u - bb / 2 < A.u1 + 0.8 && v0 < A.k0 - 6.2) v1 = Math.min(v1, A.k0 - 1.2); // unter einem Erker
       const X = { ...o, nr, u, b: bb, v0, v1, h: v1 - v0 };
+      if (P.hang && X.h >= 5 && !amHang(P, w, X)) { if (!p.seiten[s].auto) hinweis(`${OEFFNUNGEN[o.a].label} ${SEITEN[s].toLowerCase()}: liegt dort im Hang und fehlt deshalb.`, 'warn'); continue; }
       if (X.h < 5) { if (!p.seiten[s].auto) hinweis(`${OEFFNUNGEN[o.a].label} ${SEITEN[s].toLowerCase()}: passt dort nicht unter das Dach und fehlt deshalb.`, 'warn'); continue; }
       if (o.a === 'rund') { const d = Math.min(X.b, X.h); X.b = d; X.h = d; X.v1 = X.v0 + d; }
       const an = P.anbauten.find((A) => A.seite === s && u + bb / 2 > A.u0 - 0.8 && u - bb / 2 < A.u1 + 0.8 && !(A.stock && v1 <= A.k0 - 1.1) && v0 < A.z + (A.form === 'quer' ? 99 : A.form === 'flach' ? 3 : A.form === 'pult' ? A.tief * Math.tan(A.neig * RAD) + 3.4 : (A.u1 - A.u0) / 2 * Math.tan(A.neig * RAD) + 3));
@@ -386,51 +468,14 @@ function baue(p, groesse, hin, teil = false) {
       if (fertig.some((q) => Math.abs(q.u - u) < (q.b + bb) / 2 + 1.6 && v0 < q.v1 + 1.6 && v1 > q.v0 - 1.6)) { if (!p.seiten[s].auto) hinweis(`${SEITEN[s]}: Zwei Öffnungen liegen übereinander, eine davon fehlt deshalb.`, 'warn'); continue; }
       fertig.push(X);
     }
-    w.oeffnungen = fertig;
+    w.oeffnungen = P.hang ? nebenStufen(fertig) : fertig;
   }
 
-  // ------------------------------------------------------------------ Wände der Anbauten
-  for (const A of P.anbauten) {
-    const r0 = R[A.seite], U = r0.u, N = r0.n, o3 = (u, w) => ort(r0, u, w);
-    // drei Außenwände: links, außen, rechts (von außen gesehen)
-    const wl = { o: o3(A.u0, 0), u: [N[0], N[1]], n: [-U[0], -U[1]], len: A.tief }, wa = { o: o3(A.u0, A.tief), u: [U[0], U[1]], n: [N[0], N[1]], len: A.u1 - A.u0 }, wr = { o: o3(A.u1, A.tief), u: [-N[0], -N[1]], n: [U[0], U[1]], len: A.tief };
-    const T = Math.tan(A.neig * RAD), bb = A.u1 - A.u0;
-    let ob = { l: [[0, 0], [A.tief, 0]], a: [[0, 0], [bb, 0]], r: [[0, 0], [A.tief, 0]] };
-    if (A.form === 'quer') { const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
-    else if (A.form === 'pult') { A.d = { typ: 'platte', form: 'pult', p: A.neig, t: T, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: A.tief * T, deckung: p.dach.deckung === 'reet' ? 'pfannen' : p.dach.deckung, wand: true }; ob.l = [[0, A.tief * T], [A.tief, 0]]; ob.r = [[0, 0], [A.tief, A.tief * T]]; }
-    else if (A.form === 'sattel') { A.d = dachplan({ form: 'sattel', neigung: A.neig, a: A.tief / 2, b: bb / 2, ueber: A.ue, enden: ['wand', 'giebel'], deckung: p.dach.deckung, k }); const g = giebelUmriss(A.d, 1).map(([q, z]) => [q + bb / 2, z]); ob.a = [...(g[0][0] > 1e-6 ? [[0, 0]] : []), ...g, ...(g[g.length - 1][0] < bb - 1e-6 ? [[bb, 0]] : [])]; }
-    else A.d = { typ: 'platte', form: 'flach', p: 0, t: 0, a: bb / 2, b: A.tief / 2, o: A.ue, dick: 3.0, hoch: 0, deckung: 'glatt', wand: true };
-    A.winter = A.art === 'winter';
-    for (const [id, r] of [['l', wl], ['a', wa], ['r', wr]]) {
-      const O = ob[id], w = { id: `A${A.i}${id}`, r, len: r.len, oben: O, anbau: A, lage: id, umriss: [[0, A.stock ? A.unten : P.boden], [r.len, A.stock ? A.unten : P.boden], ...O.slice().reverse().map(([u, z]) => [u, A.z + z])], oeffnungen: [] };
-      anbauOeffnungen(P, A, w, id); P.waende.push(w);
-    }
-    // Durchgang fürs Licht in der Hauptwand
-    const w = P.waende.find((x) => x.id === A.seite);
-    if (A.art === 'quer') { (w.durchgang ||= []).push([[A.u0 + W + 0.5, P.boden + 3.4], [A.u1 - W - 0.5, P.boden + 3.4], [A.u1 - W - 0.5, 900], [A.u0 + W + 0.5, 900]]); (w.maske ||= []).push([A.u0, A.u1, 900]); continue; }
-    const m = (A.u0 + A.u1) / 2, vu = A.stock ? A.unten + 1.4 : P.boden + 3.4, top = A.z - 1.6, br = Math.min(A.u1 - A.u0 - 2 * W - 2.8, 7 + 2 * Math.max(0, top - vu - 3.4)), i0 = m - br / 2, i1 = m + br / 2, spitz = Math.min((br - 7) / 2, top - vu - 3.4);
-    if (br > 5) { const e = Math.max(0, spitz); (w.durchgang ||= []).push([[i0, vu], [i1, vu], [i1, top - e], [i1 - e, top], [i0 + e, top], [i0, top - e]]); }
-    (w.maske ||= []).push([A.u0, A.u1, A.z + (A.form === 'flach' ? 3.2 : 0.2), A.stock ? A.k0 - 0.3 : -5]);
-    // Wo das Dach des Anbaus an der Hauswand liegt, bleibt sie glatt: kein Gesims, keine Fensterbank, kein Laden
-    const e = A.ue + 0.4, x0 = A.u0 - e, x1 = A.u1 + e, z = A.z - 0.3; A.oben = A.z + (A.d.typ === 'platte' ? A.d.hoch + 3.8 : A.d.hf + (A.d.deckung === 'reet' ? 1.7 : 1.0));
-    (w.frei ||= []).push(A.form === 'sattel' ? [[x0, z], [x1, z], [x1, z + A.d.c0 + 0.9], [m + 1.8, A.oben + 0.3], [m - 1.8, A.oben + 0.3], [x0, z + A.d.c0 + 0.9]] : [[x0, z + A.d.hoch - 0.4], [x1, z + A.d.hoch - 0.4], [x1, A.oben], [x0, A.oben]]);
-  }
-  for (const A of P.carports) (P.waende.find((x) => x.id === A.seite).frei ||= []).push([[A.u0 - 0.4, A.z - 1.2], [A.u1 + 0.4, A.z - 1.2], [A.u1 + 0.4, A.z + 2.3], [A.u0 - 0.4, A.z + 2.3]]);
+  for (const A of [...P.anbauten, ...P.carports]) A.w = P.waende.find((x) => x.id === A.seite); anbauWaende(P);
 
-  // ------------------------------------------------------------------ Balkone
-  p.balkone.forEach((q) => {
-    const s = q.seite, w = P.waende.find((x) => x.id === s), z = zF[q.g], tt = Math.max(7, q.t * k); let bb = klemm(q.b * k, 14, w.len - 6); const u = klemm(q.x * w.len, bb / 2 + 3, w.len - bb / 2 - 3);
-    if (z + 6 > zT + wandhoehe(w.oben, u) || (q.g >= H.g && !giebel[s] && dach.typ === 'kappe')) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: In dieser Höhe ist dort keine Wand.`, 'warn'); return; }
-    if (P.anbauten.concat(P.carports).some((A) => A.seite === s && u + bb / 2 > A.u0 - A.ue - 0.6 && u - bb / 2 < A.u1 + A.ue + 0.6 && (A.art === 'quer' ? Infinity : A.oben ?? A.z + 2.0) + 2.8 > z)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort steht ein Anbau oder Carport.`, 'warn'); return; }
-    if (P.balkone.some((x) => x.seite === s && x.g === q.g && Math.abs(x.u - u) < (x.b + bb) / 2 + 1)) return;
-    // das Geländer bleibt unter dem Dachüberstand, im Giebel wird der Balkon dafür notfalls schmaler
-    const oben = z - 0.4 + Math.max(8, 0.95 * k) + 0.6 + (dach.typ === 'platte' && eigen(s) === 0 ? dach.o * dach.t : 0), unterDach = (b2) => [-1, 1].every((e) => oben < zT + wandhoehe(w.oben, u + (e * b2) / 2));
-    while (bb > 14 && !unterDach(bb)) bb -= 1;
-    if (!unterDach(bb)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort ist er dem Dach im Weg.`, 'warn'); return; }
-    P.balkone.push({ seite: s, g: q.g, u, b: bb, t: tt, z, w }); (w.frei ||= []).push([[u - bb / 2 - 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 0.1], [u - bb / 2 - 0.4, z - 0.1]]);
-  });
+  balkonPlan(P, hinweis, giebel);
   if (p.vordach !== 'kein') vordachPlan(P, hinweis);
-  for (const w of P.waende.filter((x) => x.haupt)) for (const q of P.balkone.filter((x) => x.seite === w.id)) (w.zapfen ||= []).push(...[-1, 1].map((e) => [q.u + e * (q.b / 2 - 4.5), q.z - 1.5]));
+  zapfen(P);
 
   // ------------------------------------------------------------------ Licht: Teelichtplätze und Höhe über dem Teelicht
   const iL = L - 2 * W, iB = B - 2 * W, lx = iL >= iB, langI = Math.max(iL, iB), nT = p.licht.teelicht ? (langI >= 104 && langI / Math.min(iL, iB) > 1.45 ? 2 : 1) : 0;
@@ -440,26 +485,55 @@ function baue(p, groesse, hin, teil = false) {
     if (dach.typ === 'platte') { const [cx, cy] = [[x, y], [y, -x], [-x, -y], [-y, x]][dreh]; return zT + (cy + dach.b) * dach.t; }
     const [cx, cy] = quer ? [y, -x] : [x, y]; let z = wert(dach.licht, Math.abs(cy)); if (dach.xlicht) z = Math.min(z, wert(dach.xlicht, Math.max(0, Math.abs(cx)))); return zT + Math.max(0, z);
   };
-  P.lichtHoehe = P.teelichter.length ? Math.min(...P.teelichter.map(([x, y]) => Math.min(lichtOben(x, y), lichtOben(x + 5, y), lichtOben(x, y + 5)))) + D.rasen + D.teelichtTief : 0;
+  P.lichtHoehe = P.teelichter.length ? Math.min(...P.teelichter.map(([x, y]) => Math.min(lichtOben(x, y), lichtOben(x + 5, y), lichtOben(x, y + 5)))) - P.boden + D.teelichtTief : 0;
   if (teil && P.lichtHoehe < 36) { P.teelichter = []; P.lichtHoehe = 0; } // Nebengebäude, in die kein übliches LED-Teelicht passt, bleiben dunkel
-  if (P.teelichter.length && P.lichtHoehe < 47) hinweis(`Über dem Teelichtplatz sind ${Math.floor(P.lichtHoehe - 1)} mm Platz. Übliche LED-Teelichter sind mit Flamme etwa 45 mm hoch, hier passt nur ein flacheres.`, 'warn');
+  if (P.teelichter.length && P.lichtHoehe < 47) hinweis(flach(P.lichtHoehe), 'warn');
 
-  // ------------------------------------------------------------------ Kabelausgang für Lichterkette oder USB-LED, am liebsten hinten nahe einer Ecke
-  P.kabel = null;
-  if (p.licht.kabel) {
-    const halb = D.kabel / 2 + 3;
-    for (const s of ['h', 'l', 'r', 'v']) {
-      if (brand.has(s)) continue; const w = P.waende.find((x) => x.id === s), zu = [...P.anbauten.concat(P.carports).filter((A) => A.seite === s && !A.stock).map((A) => [A.u0 - 2, A.u1 + 2]), ...w.oeffnungen.filter((o) => o.v0 < 9).map((o) => [o.u - o.b / 2 - 2.5, o.u + o.b / 2 + 2.5])];
-      for (let d = 12; d <= w.len / 2 && !P.kabel; d += 2) for (const u of [w.len - d, d]) if (!P.kabel && !zu.some(([a, c]) => u + halb > a && u - halb < c)) P.kabel = { seite: s, u };
-      if (P.kabel) break;
-    }
-    if (!P.kabel) hinweis('Für den Kabelausgang ist an keiner Wand Platz.', 'warn');
-  }
-
-  P.pfosten = P.carports.flatMap((A) => pfosten((A.x1 - A.x0) / 2, (A.y1 - A.y0) / 2).map(([x, y]) => [x + (A.x0 + A.x1) / 2, y + (A.y0 + A.y1) / 2]));
+  kabelPlan(P, hinweis);
+  P.pfosten = carportPfosten(P);
   P.stufen = stufenPlan(P);
-  if (!teil) { const zahl = {}; P.nebenBau = p.neben.map((q, i) => { const n = (zahl[q.art] = (zahl[q.art] || (q.art === 'haus' ? 1 : 0)) + 1); return nebenbau(p, q, k, i, n > 1 ? `${NEBEN[q.art]} ${n}` : NEBEN[q.art]); }); }
+  if (!teil) nebenPlan(P);
   return P;
+}
+/** Freistehende Gebäude in eigener Lage planen. */
+function nebenPlan(P) { const zahl = {}; P.nebenBau = P.p.neben.map((q, i) => { const n = (zahl[q.art] = (zahl[q.art] || (q.art === 'haus' ? 1 : 0)) + 1); return nebenbau(P.p, q, P.k, i, n > 1 ? `${NEBEN[q.art]} ${n}` : NEBEN[q.art]); }); }
+
+/** Plan eines Hauses aus der Adresssuche: Grundriss und Dach Fläche für Fläche (echtplan.js), Zubehör wie im Baukasten. */
+function baueEcht(p, groesse, hin, teil) {
+  const P = rohbauEcht(p, groesse, hin, amHangStehen, tuerpunkt), hinweis = (text, art = 'info') => { if (!hin.some((h) => h.text === text)) hin.push({ art, text }); };
+  kaminEcht(P); aufbautenEcht(P, hinweis); anbautenPlan(P, hinweis); for (const A of P.anbauten) A.w.zu.push([A.u0 - 0.8, A.u1 + 0.8, A.stock ? A.k0 - 1 : -199, A.z + (A.form === 'flach' ? 3.4 : A.form === 'pult' ? A.tief * Math.tan(A.neig * RAD) + 3.8 : ((A.u1 - A.u0) / 2 + A.ue) * Math.tan(A.neig * RAD) + 3)]);
+  oeffnungenEcht(P, hinweis); anbauWaende(P); balkonPlan(P, hinweis, null); if (p.vordach !== 'kein') vordachPlan(P, hinweis); zapfen(P);
+  lichtEcht(P, hinweis, teil); if (P.teelichter.length && P.lichtHoehe < 47) hinweis(flach(P.lichtHoehe), 'warn'); kabelPlan(P, hinweis);
+  P.pfosten = carportPfosten(P); P.stufen = stufenPlan(P); if (!teil) nebenPlan(P); return P;
+}
+const flach = (h) => (h < 36 ? `Über dem Teelichtplatz sind nur ${Math.floor(h - 1)} mm Platz, dafür sind übliche LED-Teelichter zu hoch. Druck das Haus größer oder nimm eine Lichterkette mit dem Kabelausgang (beides in Schritt 7).` : `Über dem Teelichtplatz sind ${Math.floor(h - 1)} mm Platz. Übliche LED-Teelichter sind mit Flamme etwa 45 mm hoch, hier passt nur ein flacheres.`);
+/** Löcher für die Zapfen der Balkone. */
+function zapfen(P) { for (const q of P.balkone) (q.w.zapfen ||= []).push(...[-1, 1].map((e) => [q.u + e * (q.b / 2 - 4.5), q.z - 1.5])); }
+
+function balkonPlan(P, hinweis, giebel) {
+  const { p, k, zF, zT, dach, eigen } = P, H = p.haus;
+  p.balkone.forEach((q) => {
+    const s = q.seite, o = wandBei(P, s, q.x), w = o.w, z = zF[q.g], tt = Math.max(7, q.t * k); let bb = klemm(q.b * k, 14, w.len - 6); const u = klemm(o.u, bb / 2 + 3, w.len - bb / 2 - 3);
+    if (w.len < 20 || z + 6 > zT + wandhoehe(w.oben, u) || (giebel && q.g >= H.g && !giebel[s] && dach.typ === 'kappe')) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: In dieser Höhe ist dort keine Wand.`, 'warn'); return; }
+    if (P.anbauten.concat(P.carports).some((A) => A.w === w && u + bb / 2 > A.u0 - A.ue - 0.6 && u - bb / 2 < A.u1 + A.ue + 0.6 && (A.art === 'quer' ? Infinity : A.oben ?? A.z + 2.0) + 2.8 > z) || (w.zu || []).some(([a, c, y0, y1]) => u + bb / 2 + 1 > a && u - bb / 2 - 1 < c && z - 3.5 < y1 && z + 10 > y0)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort steht ein Anbau oder Carport.`, 'warn'); return; }
+    if (P.balkone.some((x) => x.w === w && x.g === q.g && Math.abs(x.u - u) < (x.b + bb) / 2 + 1)) return;
+    if (P.hang && Math.max(vorDerWand(P, w.r, u - bb / 2, u + bb / 2)[1], vorDerWand(P, w.r, u - bb / 2, u + bb / 2, tt)[1]) > z - 4) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort reicht der Hang bis an den Balkon.`, 'warn'); return; }
+    // das Geländer bleibt unter dem Dachüberstand, im Giebel wird der Balkon dafür notfalls schmaler
+    const oben = z - 0.4 + Math.max(8, 0.95 * k) + 0.6 + (dach.typ === 'platte' && eigen(s) === 0 ? dach.o * dach.t : 0), unterDach = (b2) => [-1, 1].every((e) => oben < zT + wandhoehe(w.oben, u + (e * b2) / 2));
+    while (bb > 14 && !unterDach(bb)) bb -= 1;
+    if (!unterDach(bb)) { hinweis(`Balkon ${SEITEN[s].toLowerCase()}: Dort ist er dem Dach im Weg.`, 'warn'); return; }
+    P.balkone.push({ seite: s, g: q.g, u, b: bb, t: tt, z, w }); (w.frei ||= []).push([[u - bb / 2 - 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 2.8], [u + bb / 2 + 0.4, z - 0.1], [u - bb / 2 - 0.4, z - 0.1]]);
+  });
+}
+
+/** Kabelausgang für Lichterkette oder USB-LED, am liebsten hinten nahe einer Ecke. */
+function kabelPlan(P, hinweis) {
+  P.kabel = null; if (!P.p.licht.kabel) return; const halb = D.kabel / 2 + 3;
+  for (const s of ['h', 'l', 'r', 'v']) for (const w of P.waende.filter((x) => x.haupt && x.seite === s)) {
+    if (P.kabel || P.brand.has(s) || (P.echt && !w.segmente.every((g) => g.T === P.lichtteil))) continue; const zu = [...P.anbauten.concat(P.carports).filter((A) => A.w === w && !A.stock).map((A) => [A.u0 - 2, A.u1 + 2]), ...(w.zu || []).filter((q) => q[2] < 9 && q[3] > P.boden).map((q) => [q[0] - 1, q[1] + 1]), ...w.oeffnungen.filter((o) => o.v0 < (P.hang ? vorDerWand(P, w.r, o.u - o.b / 2 - 5, o.u + o.b / 2 + 5)[1] : 0) + 9).map((o) => [o.u - o.b / 2 - 2.5, o.u + o.b / 2 + 2.5])];
+    for (let d = 12; d <= w.len / 2 && !P.kabel; d += 2) for (const u of [w.len - d, d]) if (!P.kabel && !zu.some(([a, c]) => u + halb > a && u - halb < c)) P.kabel = { seite: s, u, r: w.r, z: vorDerWand(P, w.r, u - halb, u + halb)[1] };
+  }
+  if (!P.kabel) hinweis('Für den Kabelausgang ist an keiner Wand Platz.', 'warn');
 }
 
 /**
@@ -488,7 +562,7 @@ function dachfensterPlan(P, q, i, hinweis) {
   const seitlich = (l0) => { const zo = z(l0 + M.ho + 1.3); return Math.min(flaechenBreite(d, xSeite, zo) - (d.ende.some((e) => e === 'walm' || e === 'krueppel') || xSeite ? 2.8 : 0), (xSeite ? d.b : d.a) - D.wand - 1) - b / 2 - 0.3; };
   const K = P.kamin && [[P.kamin.x + d.a, P.kamin.y + d.b, 0], [P.kamin.y + d.b, d.a - P.kamin.x, 1], [d.a - P.kamin.x, d.b - P.kamin.y, 0], [d.b - P.kamin.y, P.kamin.x + d.a, 1]][ci], kb = K && (K[2] ? P.kamin.t : P.kamin.b), kt = K && (K[2] ? P.kamin.b : P.kamin.t);
   const frei = (u, l0) => {
-    const se = seitlich(l0); if (se < 0 || Math.abs(u - r.len / 2) > se) return false; const q0 = ab(l0 - 1.1), q1 = ab(l0 + M.ho + 1.3), nah = (x, bb) => Math.abs(x - u) < (bb + b) / 2 + 1.4;
+    const se = seitlich(l0); if (se < 0 || Math.abs(u - r.len / 2) > se) return false; const q0 = ab(l0 - 1.1), q1 = ab(l0 + M.ho + 1.3), nah = (x, bb) => Math.abs(x - u) < (bb + b) / 2 + 1.4; if (xSeite && q1 > 2 * d.a - D.wand - 2.4) return false; // schmales Haus: gegenüber steht schon die Wand zum Nachbarn
     if (K && nah(K[0], kb) && q0 < K[1] + kt / 2 + 1.2 && q1 > K[1] - kt / 2 - 1.2) return false;
     for (const x of P.dachfenster) if (x.seite === s && nah(x.u, x.b) && q0 < x.q1 + 1 && q1 > x.q0 - 1) return false;
     for (const x of P.gauben) if (x.seite === s) { if (x.art !== 'zwerch' && x.art !== 'quer') { if (nah(x.u, x.b + 1.6) && q0 < x.ende + 0.8 && q1 > x.qf - 1.8) return false; continue; } let qt = 0; while (qt < tief && wert(lin, tief - qt) < x.d.hf) qt += 0.5; const w = (x.d.b + x.d.o) * Math.max(0, 1 - Math.max(0, q0) / Math.max(1, qt)); if (q0 < qt + 1 && nah(x.u, 2 * w)) return false; }
@@ -503,17 +577,18 @@ function dachfensterPlan(P, q, i, hinweis) {
 function vordachPlan(P, hinweis) {
   const { p, k, dach: d } = P; let da = false;
   for (const w of P.waende.filter((x) => x.haupt)) for (const o of w.oeffnungen.filter((x) => x.a === 'tuer' && x.g === 0)) {
-    da = true; const z = o.v1 + 1.9, t = klemm(1.15 * k, 8.5, 15), tr = P.eigen(w.id) === 0 && d.typ === 'platte' ? d.o * d.t : 0, st = 0.5 * t, name = `Vordach ${SEITEN[w.id].toLowerCase()}`;
+    da = true; const z = o.v1 + 1.9, t = klemm(1.15 * k, 8.5, 15), tr = P.eigen(w.id) === 0 && d.typ === 'platte' ? d.o * d.t : 0, st = 0.5 * t, name = `Vordach ${SEITEN[w.seite].toLowerCase()}`;
     // Breite: bis zum nächsten Fenster, das so hoch reicht wie die Stützwinkel
     let halb = Math.max(o.b / 2 + 3.4, 1.05 * k); for (const x of w.oeffnungen) if (x !== o && x.v1 + 1.6 > z - st && x.v0 - 1.6 < z + 2) halb = Math.min(halb, Math.abs(x.u - o.u) - x.b / 2 - 1.8); halb = Math.min(halb, o.u - 1.6, w.len - o.u - 1.6); // die Zapfen bleiben neben der Seitenwand
-    for (const A of P.anbauten.concat(P.carports)) if (A.seite === w.id) halb = Math.min(halb, Math.max(A.u0 - o.u, o.u - A.u1) - A.ue - 1); for (const q of P.balkone) if (q.seite === w.id && q.z - 3.4 < z + 2.6) halb = Math.min(halb, Math.abs(q.u - o.u) - q.b / 2 - 1);
+    for (const A of P.anbauten.concat(P.carports)) if (A.w === w) halb = Math.min(halb, Math.max(A.u0 - o.u, o.u - A.u1) - A.ue - 1); for (const q of P.balkone) if (q.w === w && q.z - 3.4 < z + 2.6) halb = Math.min(halb, Math.abs(q.u - o.u) - q.b / 2 - 1);
+    if (P.echt) { const eng = (h) => { const Q = feld(w.r, o.u - h, o.u + h, 0.4, t); return P.stuecke.some((x) => zuNah(x.Q, Q, 0.3)) || P.raender.some((x) => x.z0 < z + 4 && x.z1 > z - st && zuNah(x.Q, Q, 0.3)); }; while (halb > 5 && eng(halb)) halb -= 0.5; } // andere Dachteile daneben
     if (halb < o.b / 2 + 2.2 || halb < 5.6) { hinweis(`${name}: neben der Haustür ist dafür zu wenig Platz.`, 'warn'); continue; }
     // Höhe: bis zur Traufe, zum nächsten Fenster oder Balkon darüber
-    let frei = P.zT + Math.min(wandhoehe(w.oben, o.u - halb), wandhoehe(w.oben, o.u), wandhoehe(w.oben, o.u + halb)) - tr - z - 0.8; for (const x of w.oeffnungen) if (x !== o && Math.abs(x.u - o.u) < x.b / 2 + halb + 1 && x.v0 > z) frei = Math.min(frei, x.v0 - 1.7 - z); for (const q of P.balkone) if (q.seite === w.id && Math.abs(q.u - o.u) < q.b / 2 + halb + 1) frei = Math.min(frei, q.z - 3.2 - z);
+    let frei = P.zT + Math.min(wandhoehe(w.oben, o.u - halb), wandhoehe(w.oben, o.u), wandhoehe(w.oben, o.u + halb)) - tr - z - 0.8; for (const x of w.oeffnungen) if (x !== o && Math.abs(x.u - o.u) < x.b / 2 + halb + 1 && x.v0 > z) frei = Math.min(frei, x.v0 - 1.7 - z); for (const q of P.balkone) if (q.w === w && Math.abs(q.u - o.u) < q.b / 2 + halb + 1) frei = Math.min(frei, q.z - 3.2 - z);
     let art = p.vordach, neig = art === 'giebel' ? 42 : art === 'pult' ? 20 : 0; const hoch = () => 1.8 / Math.cos(neig * RAD) + (art === 'giebel' ? halb : art === 'pult' ? t : 0) * Math.tan(neig * RAD) + (art === 'giebel' ? 0.4 : 0);
     while (neig > (art === 'giebel' ? 24 : 8) && hoch() > frei) neig -= 1; if (hoch() > frei) { art = 'flach'; neig = 0; }
     if (hoch() > frei) { hinweis(`${name}: über der Haustür ist dafür zu wenig Platz.`, 'warn'); continue; }
-    const tan = Math.tan(neig * RAD), cos = Math.cos(neig * RAD), zu = halb - 3.2, V = { seite: w.id, w, u: o.u, b: 2 * halb, t, z, art, neig, hoch: hoch(), st }; V.zapfen = art === 'giebel' ? 3.2 * tan + 0.9 / cos : art === 'pult' ? t * tan + 0.9 : 0.9;
+    const tan = Math.tan(neig * RAD), cos = Math.cos(neig * RAD), zu = halb - 3.2, V = { seite: w.seite, w, u: o.u, b: 2 * halb, t, z, art, neig, hoch: hoch(), st }; V.zapfen = art === 'giebel' ? 3.2 * tan + 0.9 / cos : art === 'pult' ? t * tan + 0.9 : 0.9;
     P.vordaecher.push(V); (w.zapfen ||= []).push([o.u - zu, z + V.zapfen], [o.u + zu, z + V.zapfen]);
     (w.frei ||= []).push([[o.u - halb - 0.4, z - 0.4], [o.u + halb + 0.4, z - 0.4], [o.u + halb + 0.4, z + V.hoch + 0.4], [o.u - halb - 0.4, z + V.hoch + 0.4]], ...[-1, 1].map((e) => { const a = o.u + e * (halb + 0.4), c = o.u + e * (halb - 2.2); return [[Math.min(a, c), z - st - 0.4], [Math.max(a, c), z - st - 0.4], [Math.max(a, c), z], [Math.min(a, c), z]]; }));
   }
@@ -524,15 +599,16 @@ function vordachPlan(P, hinweis) {
 function stufenPlan(P) {
   const out = [];
   for (const w of P.waende) for (const f of w.oeffnungen) {
-    if (f.g !== 0 || (f.a !== 'tuer' && f.a !== 'terrasse') || f.v0 < 1) continue;
-    const zwei = f.a === 'tuer' && f.v0 > 3.4, t = 4; let u0 = f.u - f.b / 2 - 1.6, u1 = f.u + f.b / 2 + 1.6;
+    if (f.g > 0 || (f.a !== 'tuer' && f.a !== 'terrasse')) continue; const [zt] = vorDerWand(P, w.r, f.u - f.b / 2, f.u + f.b / 2, 2.5), hoch = f.v0 - zt; if (hoch < 1) continue; // zt: Gelände vor der Tür
+    const n = P.hang && hoch > 6.6 ? Math.min(9, Math.ceil(hoch / 3.2)) : f.a === 'tuer' && hoch > 3.4 ? 2 : 1, t = 4; let u0 = f.u - f.b / 2 - 1.6, u1 = f.u + f.b / 2 + 1.6;
     // Pfosten eines Carports: Stufe daneben enden lassen; steht er mitten davor, bekommt sie ein Loch (bau.js)
     for (const [x, y] of P.pfosten) { const dx = x - w.r.o[0], dy = y - w.r.o[1], pu = dx * w.r.u[0] + dy * w.r.u[1], pw = dx * w.r.n[0] + dy * w.r.n[1]; if (pw < 0 || pw > 10 || pu + 2.2 < u0 || pu - 2.2 > u1) continue; if (pu > f.u + f.b * 0.25) u1 = pu - 2.2; else if (pu < f.u - f.b * 0.25) u0 = pu + 2.2; }
-    out.push({ r: w.r, u0, u1, t, z: f.v0 - 0.2 }); if (zwei) out.push({ r: w.r, u0, u1, t: t + 3.4, z: (f.v0 - 0.2) / 2 });
+    for (let i = 0; i < n; i++) out.push({ r: w.r, u0, u1, t: t + 3.4 * i, z: f.v0 - 0.2 - (i * (hoch - 0.2)) / n });
   }
   return out;
 }
 
+const carportPfosten = (P) => P.carports.flatMap((A) => pfosten((A.x1 - A.x0) / 2, (A.y1 - A.y0) / 2).map(([x, y]) => [x + (A.x0 + A.x1) / 2, y + (A.y0 + A.y1) / 2]));
 /** Pfosten eines Carports mit den halben Maßen b × t, von der Mitte aus. */
 export const pfosten = (b, t) => [[-b + 2.6, -t + 2.6], [b - 2.6, -t + 2.6], [-b + 2.6, t - 2.6], [b - 2.6, t - 2.6]];
 
@@ -556,21 +632,21 @@ function anbauOeffnungen(P, A, w, lage) {
     if (lage === 'a') for (const [bb, hh, zz] of [[1.2, 1.3, 0.8], [1, 1.1, 0.6], [0.8, 0.9, 0.4]]) { const v0 = Math.max(P.zF[H.g] + zz * k, A.z - (P.zF[H.g] < A.z - 3 * k ? 0 : 99)), v1 = v0 + hh * k, r = (bb * k) / 2; if (v1 - A.z + 1.8 <= giebelHoehe(A.d, r + 1.6, 1) && v1 - A.z <= wert(A.d.licht, r) + 0.3) { w.oeffnungen.push({ a: 'fenster', g: H.g, u: len / 2, b: bb * k, v0, v1, h: hh * k }); break; } }
     return;
   }
-  const { k } = P, len = w.len, vorn = w.r.n[1] < -0.5, z0 = 0.4, hoch = A.z;
+  const { k } = P, len = w.len, vorn = w.r.n[1] < -0.5, z0 = A.zA + 0.4, hoch = A.z;
   const dazu = (a, u, b, v0, h) => { const v1 = Math.min(v0 + h, hoch - 1.8 + (lage === 'a' ? 0 : 0)); if (b >= 5 && v1 - v0 >= 5) w.oeffnungen.push({ a, g: 0, u, b, v0, v1, h: v1 - v0 }); };
   if (A.art === 'garage') {
     // Tor nach vorn, bei Garagen hinter dem Haus nach außen
     const torSeite = A.seite === 'v' || A.seite === 'h' ? 'a' : vorn ? lage : null;
     if (lage === torSeite) { const doppelt = len / k > 5.2, b = Math.min(len - 7.4, (doppelt ? 4.8 : 2.5) * k); dazu('tor', len / 2, b, z0, 2.15 * k); w.tor = true; }
-    else if (len > 26) dazu('fenster', len / 2, Math.min(1.1 * k, len - 9), 1.35 * k, 0.7 * k);
+    else if (len > 26) dazu('fenster', len / 2, Math.min(1.1 * k, len - 9), A.zA + 1.35 * k, 0.7 * k);
     return;
   }
   if (A.art === 'winter') { w.glas = true; return; }
   if (A.art === 'erker') { // vorn große Fenster nebeneinander, an den Seiten je ein schmales, wenn die Tiefe reicht
-    const v0 = P.zF[A.stock] + 0.7 * k, h = Math.min(1.6 * k, hoch - 2.0 - v0), rand = lage === 'a' ? 3.0 : 3.4, frei = len - rand - (lage === 'a' ? rand : 1.5), n = lage === 'a' ? Math.max(1, Math.round(frei / Math.max(8.5, 1.05 * k))) : 1, b = (frei - (n - 1) * 1.8) / n, m = lage === 'l' ? (1.5 + len - rand) / 2 : lage === 'r' ? (rand + len - 1.5) / 2 : len / 2;
+    const v0 = P.zF[A.stock] + A.zA + 0.7 * k, h = Math.min(1.6 * k, hoch - 2.0 - v0), rand = lage === 'a' ? 3.0 : 3.4, frei = len - rand - (lage === 'a' ? rand : 1.5), n = lage === 'a' ? Math.max(1, Math.round(frei / Math.max(8.5, 1.05 * k))) : 1, b = (frei - (n - 1) * 1.8) / n, m = lage === 'l' ? (1.5 + len - rand) / 2 : lage === 'r' ? (rand + len - 1.5) / 2 : len / 2;
     if (b >= 4.4 && h >= 5) for (let i = 0; i < n; i++) w.oeffnungen.push({ a: 'fenster', g: A.stock, u: m + (i - (n - 1) / 2) * (b + 1.8), b, v0, v1: v0 + h, h });
     return;
   }
-  const n = Math.max(0, Math.floor((len - 5) / (2.5 * k))) || (len > 14 ? 1 : 0), b = Math.min(1.2 * k, len - 9), zF = P.zF[0];
+  const n = Math.max(0, Math.floor((len - 5) / (2.5 * k))) || (len > 14 ? 1 : 0), b = Math.min(1.2 * k, len - 9), zF = P.zF[0] + A.zA;
   for (let i = 0; i < n; i++) dazu('fenster', (len * (i + 0.5)) / n, b, zF + 0.85 * k, 1.25 * k);
 }

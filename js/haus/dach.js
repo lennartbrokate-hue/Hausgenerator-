@@ -15,7 +15,7 @@ const laengsX = (cs, x0, x1) => lege(prisma(cs, x0, x1), [0, 1, 0], Z, [1, 0, 0]
 const laengsY = (cs, y0, y1) => lege(prisma(cs, -y1, -y0), [1, 0, 0], Z, [0, -1, 0], [0, 0, 0]);
 
 export const REIHE = { pfannen: 3.2, schiefer: 3.1, reet: 0, blech: 0, glatt: 0 };
-const STUFE = { pfannen: 0.4, schiefer: 0.3 };
+export const STUFE = { pfannen: 0.4, schiefer: 0.3 };
 
 /** Höhen der Ziegelreihen von der Traufe bis zum First. */
 function hoehen(d) {
@@ -48,7 +48,7 @@ function xEnde(d, i, z) {
 }
 
 /** Muster der Deckung auf einer Dachfläche; liefert { weg, dazu } als Flächen in (u, v). */
-function muster(d, F, lv0, breit, start) {
+export function muster(d, F, lv0, breit, start) {
   const rnd = zufall(start), in1 = offset2(F, -0.5, 'Miter'), art = d.deckung, weg = [], dazu = [], u1 = breit + 2, lang = lv0[lv0.length - 1];
   if (art === 'pfannen') { const B = 3.2; for (let u = 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - 0.3, -1, e * u + 0.3, lang + 1]); }
   else if (art === 'schiefer') { const B = 4.2; lv0.slice(0, -1).forEach((v, i) => { for (let u = i & 1 ? B / 2 : 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - 0.25, v - 0.15, e * u + 0.25, lv0[i + 1] + 0.15]); }); }
@@ -185,7 +185,7 @@ export function frontUmriss(G, spiel = 0) {
 }
 export const feldMitten = (G) => Array.from({ length: G.n }, (_, j) => G.u - G.b / 2 + G.rahmenB + G.feld / 2 + j * (G.feld + G.steg));
 
-function gaube(G, r) {
+export function gaube(G, r) {
   const U = [r.u[0], r.u[1], 0], N = [r.n[0], r.n[1], 0], I = [-r.n[0], -r.n[1], 0], O = [r.o[0], r.o[1], 0];
   const quer = (cs, q0, q1) => lege(prisma(cs, -q1, -q0), U, Z, N, O), laengs = (cs, u0, u1) => lege(prisma(cs, u0, u1), I, Z, U, O);
   const at = (u, q, z) => [O[0] + U[0] * u + I[0] * q, O[1] + U[1] * u + I[1] * q, z];

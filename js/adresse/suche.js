@@ -1,17 +1,20 @@
 // suche.js – „Dein Haus über die Adresse“: Adresse suchen, Gebäude auf dem Lageplan antippen, Vorderseite wählen, übernehmen.
 import { adresse, strassen, gebaeude, QUELLE, NACHWEIS_ADRESSE } from './gebaeude.js';
-import { inMeter, auswerten, angaben, seitenmitte, gleichVorn, nebenAngaben, gebaeudeart } from './hausform.js';
-import { fmt, MAX_NEBEN, NEBEN } from '../params.js';
+import { gelaendeUm, gefaelle } from './gelaende.js';
+import { inMeter, auswerten, angaben, seitenmitte, gleichVorn, nebenAngaben, gebaeudeart, echtDaten, abweichung, abweichungKlein } from './hausform.js';
+import { fmt, MAX_NEBEN, NEBEN, hangText, normHang } from '../params.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const drin = (x, y, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const a = R[i], b = R[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const strecke = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
 const zuGebaeude = (x, y, g) => { let d = 1e9; for (const f of g.F) { if (drin(x, y, f[0])) return 0; for (let i = 0; i < f[0].length; i++) d = Math.min(d, strecke(x, y, f[0][i], f[0][(i + 1) % f[0].length])); } return d; };
 const grund = (g) => g.F.reduce((s, f) => s + Math.abs(f[0].reduce((q, a, i, R) => { const b = R[(i + 1) % R.length]; return q + (a[0] * b[1] - b[0] * a[1]) / 2; }, 0)), 0);
+const hoch = (g) => Math.max(...g.F.flatMap((f) => f[0].map((q) => q[2])));
 /** Abstand zweier Gebäude (Ecken gegen Kanten). */
 const abstand = (a, b) => { let d = 1e9; for (const [p, q] of [[a, b], [b, a]]) for (const f of p.F) for (const [x, y] of f[0]) d = Math.min(d, zuGebaeude(x, y, q)); return d; };
 
-const SEITE = ['v', 'r', 'h', 'l'];
+const SEITE = ['v', 'r', 'h', 'l'], EBEN = { x: 0, y: 0 };
+const GENAU = 0.045; // weicht das Haus aus dem Baukasten auf mehr als diesem Anteil der Fläche ab, gelten die echten Dachflächen
 
 export class Adresssuche {
   constructor({ form, feld, ziel, melde, nimm }) {
@@ -35,10 +38,12 @@ export class Adresssuche {
   async lade(o) {
     const n = ++this.lauf; this.o = o; this.sage('Lade die 3D-Gebäude …');
     try {
-      const W = strassen(o.lat, o.lon), G = await gebaeude(o.lat, o.lon, 45, (t) => { if (n === this.lauf) this.sage(t); }); if (n !== this.lauf) return;
+      const W = strassen(o.lat, o.lon), H = gelaendeUm(o.lat, o.lon).catch(() => null), G = await gebaeude(o.lat, o.lon, 45, (t) => { if (n === this.lauf) this.sage(t); }); if (n !== this.lauf) return;
       if (!G.length) { this.sage('An dieser Adresse gibt es noch kein amtliches 3D-Gebäude, bei Neubauten kommt das vor. Gib die Maße in Schritt 2 selbst ein.'); return; }
-      this.G = G.map((g) => inMeter(g, o.lat, o.lon)); this.W = []; const da = this.G.map((g, i) => ({ i, d: zuGebaeude(0, 0, g), a: grund(g) })).sort((p, q) => p.d + (p.a < 30 ? 12 : 0) - (q.d + (q.a < 30 ? 12 : 0)));
+      // Tiefgaragen und Podeste stehen in den Daten wie flache Gebäude, sie fallen weg
+      this.G = G.map((g) => inMeter(g, o.lat, o.lon)).filter((g, i, L) => hoch(g) > 1.4 || L.length === 1); this.W = []; this.hoehe = undefined; const da = this.G.map((g, i) => ({ i, d: zuGebaeude(0, 0, g), a: grund(g) })).sort((p, q) => p.d + (p.a < 30 ? 12 : 0) - (q.d + (q.a < 30 ? 12 : 0)));
       this.waehle(da[0].i); this.zeige(); if (window.matchMedia('(max-width: 900px)').matches) this.form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      H.then((h) => { if (n !== this.lauf) return; this.hoehe = h; this.zeige(); }); // Das Gelände kommt nach, sobald es da ist; null: Dienst antwortet nicht
       const w = await Promise.race([W, new Promise((ok) => setTimeout(() => ok([]), 9500))]); if (n !== this.lauf || !w.length) return;
       const ky = 110574, kx = 111320 * Math.cos((o.lat * Math.PI) / 180); this.W = w.map((s) => ({ ...s, P: s.P.map(([la, lo]) => [(lo - o.lon) * kx, (la - o.lat) * ky]) })); if (!this.selbst) this.vorneRaten(); this.zeige();
     } catch (e) { if (n === this.lauf) this.sage(`Die 3D-Gebäude sind gerade nicht zu laden: ${e.message}. Versuch es später noch einmal oder gib die Maße in Schritt 2 selbst ein.`); }
@@ -71,15 +76,31 @@ export class Adresssuche {
   zugebaut(A, s) { const [x, y] = seitenmitte(A, s, 1.6); return this.G.some((g) => g.F.some((r) => drin(x, y, r[0]))); }
   /** Seiten von Gebäude i (im Modell: v, r, h, l), an denen ein etwa gleich hohes Haus Wand an Wand steht, ob gewählt oder nicht. */
   brand(A, vorn, ohne) { const alle = this.G.map((_, i) => i).filter((i) => !ohne.includes(i)); return [0, 1, 2, 3].filter((s) => this.daneben(A, s, alle).some((j) => this.einzeln(j).dach.traufe > A.dach.traufe - 1.5)).map((s) => SEITE[(s - vorn + 4) % 4]).join(''); }
-  /** Alle Angaben für den Baukasten: Haupthaus mit Anbauten und die freistehenden Gebäude. */
+  /** Steigung des Geländes am Haupthaus in % nach rechts und hinten, wenn die gewählte Seite vorn ist. Unter 0,5 m Höhenunterschied am Haus gilt es als eben. */
+  hang() {
+    if (!this.hoehe) return EBEN; const P = this.G[this.haupt].F.flatMap((f) => f[0]), X = P.map((q) => q[0]), Y = P.map((q) => q[1]), g = gefaelle(this.hoehe, [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]); if (!g) return EBEN;
+    const w = this.A.t + (this.vorn * Math.PI) / 2, c = Math.cos(w), s = Math.sin(w), r = (v) => Math.round(v * 200) / 2, x = g.ost * c + g.nord * s, y = -g.ost * s + g.nord * c, [l, b] = this.vorn % 2 ? [this.A.b, this.A.l] : [this.A.l, this.A.b]; return Math.abs(x) * l + Math.abs(y) * b < 0.5 || Math.hypot(x, y) < 0.02 ? EBEN : normHang({ x: r(x), y: r(y) });
+  }
+  /** Grundriss und Dachflächen eines Gebäudes, wie sie in den Daten stehen; vorn = seine Vorderseite. Zwischengespeichert. */
+  echt(i, A, vorn) { this.X ||= new Map(); const g = this.G[i], K = `${vorn}|${A.t.toFixed(4)}`; let M = this.X.get(g); if (!M) this.X.set(g, (M = new Map())); if (!M.has(K)) M.set(K, echtDaten(g, A.t, vorn, this.G.filter((x) => x !== g))); return M.get(K); }
+  /**
+   * Alle Angaben für den Baukasten: Haupthaus mit Anbauten, freistehende Gebäude, Hang. Trifft keine Form aus dem Baukasten das
+   * Dach, kommen Grundriss und Dachflächen aus den Daten; die jeweils andere Fassung liegt in fassung bereit.
+   */
   angaben() {
-    const p = angaben(this.A, this.vorn, this.brand(this.A, this.vorn, [this.haupt, ...this.an])); SEITE.forEach((k, i) => { if (this.angebaut((this.vorn + i) % 4)) p.achsen[k] = 0; });
-    p.neben = this.frei.slice(0, MAX_NEBEN).map((i) => {
+    const hang = this.hang(), p = angaben(this.A, this.vorn, this.brand(this.A, this.vorn, [this.haupt, ...this.an]), hang), E = this.echt(this.haupt, this.A, this.vorn); SEITE.forEach((k, i) => { if (this.angebaut((this.vorn + i) % 4)) p.achsen[k] = 0; });
+    const einfach = { ...p, neben: this.nebenan(this.frei, hang, null) }; if (!E) return { ...einfach, hang };
+    const achse = (w) => Math.min(8, Math.max(1, Math.round(w / 3.2))), echt = { haus: { ...p.haus, l: Math.round(E.l * 100) / 100, b: Math.round(E.b * 100) / 100, brand: '', echt: { ...E.echt, hang } }, dach: { ...p.dach, ueber: 0.4, deckung: 'pfannen' }, anbauten: [], achsen: { v: achse(E.l), h: achse(E.l), r: achse(E.b), l: achse(E.b) }, neben: this.nebenan([...this.an, ...this.frei], hang, E.mitte) };
+    const genau = abweichung(p, this.A, this.vorn, E) > GENAU; return { ...(genau ? echt : einfach), fassung: genau ? einfach : echt, hang };
+  }
+  /** Die übrigen gewählten Gebäude an ihrem Platz; mitteH: Mitte des Haupthauses, wenn sein echter Grundriss gilt. */
+  nebenan(liste, hang, mitteH) {
+    // stoesst: Es berührt ein anderes Haus nur mit einem Teil einer Seite, das kann der Baukasten nicht
+    return liste.slice(0, MAX_NEBEN).map((i) => {
       const A = this.einzeln(i); let an = ''; if (gebaeudeart(A) === 'haus') for (let s = 0; s < 4; s++) if (!an && this.daneben(this.A, s, [i]).length && Math.abs(A.dach.traufe - this.A.dach.traufe) < 4) an = SEITE[(s - this.vorn + 4) % 4];
-      const v = an ? gleichVorn(A, this.A, this.vorn) : this.vornVon(A), n = nebenAngaben(A, v, this.A, this.vorn, an, this.brand(A, v, [i])), alle = this.G.map((_, j) => j).filter((j) => j !== i);
+      const v = an ? gleichVorn(A, this.A, this.vorn) : this.vornVon(A), E = this.echt(i, A, v), als = (echt) => nebenAngaben(A, v, this.A, this.vorn, an, this.brand(A, v, [i]), { hang, mitteH, mitteA: echt ? echt.mitte : null, echt }), n0 = als(null), stoesst = E && !an && (E.echt.nb || []).some(([x0, y0, x1, y1]) => { const x = y1 - y0, y = x0 - x1; return !n0.brand.includes(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'r' : 'l') : y > 0 ? 'h' : 'v'); }), n = E && (stoesst || (n0.art === 'haus' ? abweichung(angaben(A, v), A, v, E) : abweichungKlein(n0, A, v, E) / 2) > GENAU) ? als(E) : n0, alle = this.G.map((_, j) => j).filter((j) => j !== i);
       if (n.n) for (let s = 0; s < 4; s++) if (this.daneben(A, s, alle).length) n.n[SEITE[(s - v + 4) % 4]] = 0; return n;
     });
-    return p;
   }
   /** Vorn ist die Seite zur nächsten Straße, am liebsten zu der aus der Adresse. */
   vorneRaten() {
@@ -94,10 +115,10 @@ export class Adresssuche {
     for (const w of this.W) { if (!w.name || da.has(w.name)) continue; let b = null; for (let i = 0; i + 1 < w.P.length; i++) for (const t of [0.25, 0.5, 0.75]) { const x = w.P[i][0] + (w.P[i + 1][0] - w.P[i][0]) * t, y = w.P[i][1] + (w.P[i + 1][1] - w.P[i][1]) * t, d = Math.max(Math.abs(x - cx) / 1.12, Math.abs(y - cy)); if (d < r * 0.82 && (!b || d < b.d)) b = { d, x, y, w: (-Math.atan2(w.P[i + 1][1] - w.P[i][1], w.P[i + 1][0] - w.P[i][0]) * 180) / Math.PI }; } if (!b) continue; da.add(w.name); let a = b.w; if (a > 90) a -= 180; if (a < -90) a += 180; namen.push(`<text style="font-size:${(2.1 * gr).toFixed(2)}px" x="${b.x}" y="${-b.y + 0.7 * gr}" text-anchor="middle" transform="rotate(${a.toFixed(1)} ${b.x} ${-b.y})">${esc(w.name)}</text>`); }
     const haus = this.G.map((g, i) => `<path class="g ${i === this.haupt ? 'haupt' : this.gewaehlt.includes(i) ? 'dazu' : ''}" data-g="${i}" fill-rule="nonzero" d="${g.F.map((f) => pf(f[0])).join('')}"/>`).join('');
     const pfeile = [0, 1, 2, 3].map((s) => { const raus = 3.4 * gr + Math.max(0, ...A.an.filter((q) => q.s === s && Math.abs(q.x - 0.5) * (s % 2 ? A.b : A.l) < q.b / 2 + 1.5).map((q) => q.t)), [x, y] = this.seite(s, raus), [a, b] = this.seite(s, raus - 1), w = (Math.atan2(-(b - y), a - x) * 180) / Math.PI, an = s === this.vorn; return `<g class="p" data-s="${s}" transform="translate(${x.toFixed(2)} ${(-y).toFixed(2)}) scale(${gr.toFixed(3)})"><circle r="3.2" fill="transparent"/><path class="pfeil ${an ? 'an' : ''}" d="M1.9 0-1.2-1.7-.5 0-1.2 1.700z" transform="rotate(${w.toFixed(1)}) scale(${an ? 1.25 : 0.95})"/></g>`; }).join('');
-    const q = this.angaben(), F = { sattel: 'Satteldach', krueppel: 'Krüppelwalm', walm: 'Walmdach', zelt: 'Zeltdach', mansard: 'Mansarddach', pult: 'Pultdach', flach: 'Flachdach' }, mehr = [...q.anbauten.map(() => 'Anbau'), ...q.neben.map((n) => NEBEN[n.art])], zahl = {}; for (const n of mehr) zahl[n] = (zahl[n] || 0) + 1;
+    const q = this.angaben(), E = q.haus.echt, F = { sattel: 'Satteldach', krueppel: 'Krüppelwalm', walm: 'Walmdach', zelt: 'Zeltdach', mansard: 'Mansarddach', pult: 'Pultdach', flach: 'Flachdach' }, mehr = [...q.anbauten.map(() => 'Anbau'), ...q.neben.map((n) => NEBEN[n.art])], zahl = {}; for (const n of mehr) zahl[n] = (zahl[n] || 0) + 1;
     const dabei = Object.entries(zahl).map(([n, z]) => (z > 1 ? `${z} × ${n}` : n)).join(', '), haeuser = this.gewaehlt.filter((i) => gebaeudeart(this.einzeln(i)) === 'haus');
     const wechsel = haeuser.length > 1 ? `<div class="seg umbruch" id="hausWahl"><span>Dein Haus:</span>${haeuser.slice().sort((a, b) => a - b).map((i) => { const E = this.einzeln(i); return `<button type="button" data-h="${i}" aria-pressed="${i === this.haupt}">${fmt(E.l, 0)} × ${fmt(E.b, 0)} m</button>`; }).join('')}</div>` : '';
-    this.ziel.innerHTML = `<div class="lageplan"><svg viewBox="${vb.map((v) => v.toFixed(2)).join(' ')}" role="img" aria-label="Lageplan, Norden ist oben">${str}${haus}${namen.join('')}${pfeile}</svg><div class="plantext"><b>${esc(this.o.text)}</b><br>${fmt(q.haus.l)} × ${fmt(q.haus.b)} m, ${F[q.dach.form]}${q.dach.neigung ? ` ${q.dach.neigung}°` : ''}${dabei ? `<br>Dazu: ${dabei}` : ''}${wechsel}<br><span class="hint">Tippe alle Gebäude an, die mit aufs Modell sollen: Garage, Schuppen, Nachbarhaus. Noch einmal tippen nimmt sie wieder weg. Dunkelblau ist dein Haus, der gelbe Pfeil zeigt, wo vorn ist. Zum Ändern tippst du einen anderen Pfeil an.</span><button type="button" class="btn primary" id="hausNehmen">${this.gewaehlt.length > 1 ? `Diese ${this.gewaehlt.length} Gebäude nehmen` : 'Dieses Haus nehmen'}</button></div></div><p class="hint">${QUELLE.html}. ${NACHWEIS_ADRESSE}.</p>`;
+    this.ziel.innerHTML = `<div class="lageplan"><svg viewBox="${vb.map((v) => v.toFixed(2)).join(' ')}" role="img" aria-label="Lageplan, Norden ist oben">${str}${haus}${namen.join('')}${pfeile}</svg><div class="plantext"><b>${esc(this.o.text)}</b><br>${fmt(q.haus.l)} × ${fmt(q.haus.b)} m, ${E ? `Dach mit ${E.F.length === 1 ? 'einer Fläche' : `${E.F.length} Flächen`} wie in echt` : `${F[q.dach.form]}${q.dach.neigung ? ` ${q.dach.neigung}°` : ''}`}<br>${this.hoehe === undefined ? 'Gelände wird geladen …' : !this.hoehe ? 'Das Gelände ist gerade nicht zu laden. Einen Hang stellst du in Schritt 6 ein.' : q.hang.x || q.hang.y ? esc(hangText(q.hang, q.haus.l, q.haus.b)) : 'Grundstück fast eben'}${dabei ? `<br>Dazu: ${dabei}` : ''}${wechsel}<br><span class="hint">Tippe alle Gebäude an, die mit aufs Modell sollen: Garage, Schuppen, Nachbarhaus. Noch einmal tippen nimmt sie wieder weg. Dunkelblau ist dein Haus, der gelbe Pfeil zeigt, wo vorn ist. Zum Ändern tippst du einen anderen Pfeil an.</span><button type="button" class="btn primary" id="hausNehmen">${this.gewaehlt.length > 1 ? `Diese ${this.gewaehlt.length} Gebäude nehmen` : 'Dieses Haus nehmen'}</button></div></div><p class="hint">${QUELLE.html}. ${NACHWEIS_ADRESSE}.</p>`;
   }
 
   alsHaupthaus(i) { this.gewaehlt = [i, ...this.gewaehlt.filter((x) => x !== i)]; this.selbst = false; this.rechne(); this.vorneRaten(); this.zeige(); }
@@ -110,6 +131,6 @@ export class Adresssuche {
       const i = +g.dataset.g, L = this.gewaehlt, alt = this.haupt; if (L.includes(i)) { if (L.length === 1) return; this.gewaehlt = L.filter((x) => x !== i); } else if (this.frei.length >= MAX_NEBEN) { this.melde(`Mehr als ${MAX_NEBEN} Nebengebäude passen nicht aufs Modell.`, true); return; } else this.gewaehlt = [...L, i];
       if (this.haupt !== alt) { const n = this.gewaehlt.findIndex((x) => gebaeudeart(this.einzeln(x)) === 'haus'); this.alsHaupthaus(this.gewaehlt[Math.max(0, n)]); return; } this.rechne(); this.zeige(); return;
     }
-    if (e.target.closest('#hausNehmen')) { const h = this.angaben(); this.nimm({ ...h, quelle: `Amtliche 3D-Gebäude LoD2 (basemap.de), ${QUELLE.nachweis}` }); this.melde('Maße und Dach übernommen. Fenster, Gauben und Farben stellst du in den Schritten 3 bis 7 ein.'); }
+    if (e.target.closest('#hausNehmen')) { const h = this.angaben(); this.nimm({ ...h, quelle: `Amtliche 3D-Gebäude LoD2${h.hang.x || h.hang.y ? ' und Geländemodell DGM5' : ''} (basemap.de), ${QUELLE.nachweis}` }); this.melde(h.hang.x || h.hang.y ? 'Maße, Dach und Hang übernommen. Alles andere stellst du in den Schritten 3 bis 7 ein.' : 'Maße und Dach übernommen. Fenster, Gauben und Farben stellst du in den Schritten 3 bis 7 ein.'); }
   }
 }

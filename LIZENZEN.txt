@@ -19,6 +19,7 @@ Daten der Adresssuche (nur auf Knopfdruck abgerufen)
   Namensnennung 4.0 (https://creativecommons.org/licenses/by/4.0/deed.de), Daten verändert.
   Nutzungsbedingungen: https://sgx.geodatenzentrum.de/public/gdz/lizenz/deu/nutzungsbedingungen_basemapde.pdf
   Auf der Seite sind „BKG“ und „CC BY 4.0“ wie dort verlangt verlinkt.
+- Geländehöhen (DGM5, Raster 5 m) aus basemap.de 3D: gleicher Anbieter, gleiche Lizenz, Daten verändert.
 - Adressen (Nominatim) und Straßen (Overpass): © OpenStreetMap-Mitwirkende, Open Database License 1.0
   (https://www.openstreetmap.org/copyright). Nutzungsregeln von Nominatim: höchstens eine Anfrage je
   Sekunde, keine Suche beim Tippen (https://operations.osmfoundation.org/policies/nominatim/).
@@ -29,6 +30,7 @@ CC BY 4.0“ zum Produkt, zum Beispiel auf den Beileger oder in die Artikelbesch
 Testdaten im Ordner test/daten/
 -------------------------------
 - 10_695_895.glb.gz: eine Kachel der amtlichen 3D-Gebäude (Rostock), © GeoBasis-DE / BKG 2026, CC BY 4.0, unverändert
+- dgm5_15_17484_10509.webp: eine Kachel der Geländehöhen im selben Gebiet, © GeoBasis-DE / BKG 2026, CC BY 4.0, unverändert
 - strassen.json: Straßen im selben Gebiet, © OpenStreetMap-Mitwirkende, ODbL 1.0, gekürzt
 
 Übernommener Code

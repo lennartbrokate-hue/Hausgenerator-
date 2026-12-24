@@ -3,7 +3,7 @@ import { zipSync } from './vendor.js';
 import { meshCheck, fixDegenerates, densityOf } from './lib/checks.js';
 import { writeSTL } from './lib/stl.js';
 import { writeProject } from './lib/b3mf.js';
-import { DRUCK, SEITEN, DACHFORMEN, DECKUNGEN, FASSADEN, ANBAUTEN, GAUBEN, GRENZE, AUTOS, VERSION, fmt, safeName, standardCharge } from './params.js';
+import { DRUCK, SEITEN, DACHFORMEN, DECKUNGEN, FASSADEN, ANBAUTEN, GAUBEN, GRENZE, AUTOS, VERSION, fmt, hangText, safeName, standardCharge } from './params.js';
 
 export const hm = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 export const titel = (p) => p.text.vorn.trim() || 'Mein Haus';
@@ -22,11 +22,13 @@ export const weissDruck = (schicht, rand) => ({
 export const DACHDRUCK = { layer_height: '0.2', wall_generator: 'arachne', seam_position: 'back' };
 
 // ---------------------------------------------------------------------------
-// Richtwerte: geeicht an 30 Testschnitten mit PrusaSlicer (test/eichung.py), Abweichung dort höchstens ±12 %. Echte Drucke stehen aus.
+// Richtwerte: geeicht an 57 Testschnitten mit PrusaSlicer (test/eichung.py: zehn Haustypen, Häuser aus der Adresssuche und am
+// Hang). Abweichung dort höchstens 8 % beim Haus, 13 % beim Dach, 4 % bei der Platte. Echte Drucke stehen aus.
 // ---------------------------------------------------------------------------
 const EICH = {
-  haus: { bahn: 0.01006, kante: 0.128, kurz: 0.479, klein: 0.034 }, // s je mm Bahn, s je mm senkrechter Reliefkante und Schicht, Zuschlag für kurze Kanten (Klinker), kleine weiße Teile: s je mm² Oberfläche und Schicht
-  dach: { huelle: 2.1, fuellung: 0.14, fluss: 11.4, schicht: 6, rau: 0.139 }, platte: { huelle: 1.15, fuellung: 0.39, fluss: 9.25, schicht: 10.2, rau: 0 },
+  haus: { bahn: 0.00966, kante: 0.139, kurz: 0.127, klein: 0.032 }, // s je mm Bahn, s je mm senkrechter Reliefkante und Schicht, Zuschlag für kurze Kanten (Klinker), kleine weiße Teile: s je mm² Oberfläche und Schicht
+  dach: { huelle: 2.1, fuellung: 0.14, fluss: 10.27, schicht: 5.1, rau: 0.137 }, platte: { huelle: 1.15, fuellung: 0.39, fluss: 9.75, schicht: 5.5, rau: 0 },
+  keil: { huelle: 1.15, fuellung: 0.12, fluss: 11.2, rau: 0 }, // Garten am Hang: dicker Keil, fast nur Füllmuster
 };
 export function richtwerte(M) {
   const L = +M.p.druck.schicht, T = (id) => M.teile.find((t) => t.id === id);
@@ -35,7 +37,7 @@ export function richtwerte(M) {
     for (const t of teile) {
       const f = M.filamente.find((x) => x.id === t.farbe), rho = densityOf(f.kind); hoch = Math.max(hoch, t.kasten[5]);
       if (pl.art === 'haus') { g += (t.vol * rho * (t.haus ? 1 : 1.12)) / 1000; s += t.haus ? (t.vol / (0.42 * L)) * E.bahn + (t.kanten * E.kante + t.kurz * E.kurz) / L : (t.flaeche * E.klein) / L; continue; }
-      const huelle = Math.min(t.vol, t.flaeche * 0.5 * E.huelle), v = huelle + (t.vol - huelle) * E.fuellung; g += (v * rho) / 1000; s += v / E.fluss + (t.rau ? t.flaeche * E.rau : 0);
+      const K = t.id === 'garten' && M.P.hang ? EICH.keil : E, huelle = Math.min(t.vol, t.flaeche * 0.5 * K.huelle), v = huelle + (t.vol - huelle) * K.fuellung; g += (v * rho) / 1000; s += v / K.fluss + (t.rau ? t.flaeche * K.rau : 0);
     }
     if (E.schicht) s += (hoch / 0.2) * E.schicht; if (pl.art === 'dach' && pl.slots.length > 1) s += 150; // Wechsel auf Schnee
     return { name: pl.name, art: pl.art, g: Math.round(g), zeit: Math.round(s / 60) * 60 };
@@ -66,11 +68,13 @@ export function zusammenbau(M) {
   if (hat('vordach')) Z.push('Vordach mit den zwei Zapfen in die Löcher über der Haustür stecken, bei Bedarf mit einem Tropfen Kleber.');
   if (hat('balkon')) Z.push('Balkon mit den zwei Zapfen in die Löcher unter der Balkontür stecken, bei Bedarf mit einem Tropfen Kleber.');
   if (hat('grenze')) Z.push(`${p.garten.grenze === 'zaun' ? 'Zaunstreifen' : 'Mauerstreifen'} in die Nuten am Rand der Grundplatte stecken und festkleben, die glatte Seite nach innen. Die Länge verrät den Platz.`);
+  if (hat('weg')) Z.push('Die grauen Wege in die flachen Mulden im Rasen kleben.');
   if (hat('carport')) Z.push('Carport mit den vier Pfosten in die Löcher der Grundplatte stecken.');
   if (P.kabel) Z.push(`Kabel der Lichterkette oder USB-LED ${SEITEN[P.kabel.seite].toLowerCase()} durch den Ausschnitt unten in der Wand legen, bevor das Haus auf die Platte kommt.`);
   Z.push(mehr ? `Haus${N.length === 1 && N[0].klein ? ` und ${N[0].name}` : ' und Nebengebäude'} über die Kragen auf die Grundplatte stülpen. Alles bleibt abnehmbar.` : 'Haus über den Kragen auf die Grundplatte stülpen. Es bleibt abnehmbar.');
   if (kerzen) Z.push(`${kerzen === 1 ? 'LED-Teelicht in die Mulde' : `${{ 2: 'Zwei', 3: 'Drei', 4: 'Vier', 5: 'Fünf' }[kerzen] || kerzen} LED-Teelichter in die Mulden`} stellen, dafür das Dach abheben. Nur LED, keine echte Kerze: PLA wird ab etwa 55 °C weich und kann brennen.`);
-  Z.push(P.dach.typ === 'kappe' ? `Dach von oben aufsetzen: Die Nut greift in die Feder auf der Hauswand${P.dach.ende.every((e) => e === 'walm') ? '' : ', die Giebel gleiten in ihre Schlitze'}.` : 'Dach auflegen: Die Nut auf der Unterseite greift in die Feder auf der Hauswand.');
+  const teil = P.echt ? P.echt.teile.length : 1; if (P.echt) Z.push(teil > 1 ? `Die ${teil} Dachteile einzeln aufsetzen, die niedrigen zuerst. Jedes passt nur an seinen Platz: Die Nut greift in die Feder auf der Hauswand.` : 'Dach von oben aufsetzen: Die Nut greift in die Feder auf der Hauswand.');
+  else Z.push(P.dach.typ === 'kappe' ? `Dach von oben aufsetzen: Die Nut greift in die Feder auf der Hauswand${P.dach.ende.every((e) => e === 'walm') ? '' : ', die Giebel gleiten in ihre Schlitze'}.` : 'Dach auflegen: Die Nut auf der Unterseite greift in die Feder auf der Hauswand.');
   const an = [P, ...N].some((B) => B.anbauten.some((a) => a.art !== 'quer')); if (mehr || an) Z.push(`Die Dächer der ${reihe([...(an ? ['Anbauten'] : []), ...(mehr ? ['Nebengebäude'] : [])])} genauso auflegen.`);
   if (hat('auto')) Z.push('Auto auf seinen Platz stellen, ein Tropfen Kleber hält es.');
   return Z;
@@ -98,12 +102,12 @@ export function stlZip(M) {
 export function bericht(M, probleme, rw) {
   const { p, P } = M, H = p.haus, m = (v) => fmt(v, 2), L = [], q = (t, v) => L.push(`${t}: ${v}`);
   L.push(`Hausgenerator ${VERSION} – Prüfbericht`, `Erstellt: ${new Date().toISOString()}`, '');
-  q('Projekt', titel(p)); q('Charge', p.charge || standardCharge()); q('Haus', `${m(H.l)} × ${m(H.b)} m, ${H.g} Vollgeschosse zu ${m(H.gh)} m, Kniestock ${m(H.ks)} m, Sockel ${m(H.sh)} m`);
-  q('Dach', `${DACHFORMEN[p.dach.form]}${P.dach.p ? `, ${fmt(P.dach.p, 0)}°` : ''}, ${DECKUNGEN[p.dach.deckung]}`); q('Fassade', `${FASSADEN[p.fassade.unten]} / ${FASSADEN[p.fassade.oben]}`);
+  q('Projekt', titel(p)); q('Charge', p.charge || standardCharge()); q('Haus', `${m(H.l)} × ${m(H.b)} m, ${H.g === 1 ? '1 Vollgeschoss' : `${H.g} Vollgeschosse`} zu ${m(H.gh)} m, Kniestock ${m(H.ks)} m, Sockel ${m(H.sh)} m`);
+  q('Dach', `${H.echt ? `${H.echt.F.length === 1 ? 'eine Fläche' : `${H.echt.F.length} Flächen`} nach den amtlichen 3D-Daten` : `${DACHFORMEN[p.dach.form]}${P.dach.p ? `, ${fmt(P.dach.p, 0)}°` : ''}`}, ${DECKUNGEN[p.dach.deckung]}`); q('Fassade', `${FASSADEN[p.fassade.unten]} / ${FASSADEN[p.fassade.oben]}`);
   if (P.gauben.length) q('Gauben', P.gauben.map((g) => `${GAUBEN[g.art]} ${SEITEN[g.seite].toLowerCase()}`).join(', ')); if (p.anbauten.length) q('Anbauten', p.anbauten.map((a) => `${ANBAUTEN[a.art]} ${SEITEN[a.seite].toLowerCase()}`).join(', '));
   if (P.dachfenster.length) q('Dachfenster', `${P.dachfenster.length}, zum Einklicken`); if (P.vordaecher.length) q('Vordach', P.vordaecher.map((v) => SEITEN[v.seite].toLowerCase()).join(', '));
   if (P.neben.length) q('Nebengebäude', P.neben.map((B) => `${B.name} ${m(B.L / P.k)} × ${m(B.B / P.k)} m${B.dach ? (B.teelichter.length ? ', beleuchtet' : B.kabel ? ', mit Kabelausgang' : ', dunkel') : ''}`).join('; '));
-  if (['zaun', 'mauer'].includes(p.garten.grenze)) q('Grundstück', GRENZE[p.garten.grenze]); if (P.wagen) q('Auto', AUTOS[P.wagen.art]); const W = [p.winter.schnee && 'Schnee', p.winter.fenster && 'Weihnachtsfenster', p.winter.kette && 'Lichterkette'].filter(Boolean); if (W.length) q('Winter', W.join(', '));
+  if (P.hang) q('Gelände', hangText(P.p.garten.hang, H.l, H.b).replace('Hang: ', '')); if (['zaun', 'mauer'].includes(p.garten.grenze)) q('Grundstück', GRENZE[p.garten.grenze]); if (P.wagen) q('Auto', AUTOS[P.wagen.art]); const W = [p.winter.schnee && 'Schnee', p.winter.fenster && 'Weihnachtsfenster', p.winter.kette && 'Lichterkette'].filter(Boolean); if (W.length) q('Winter', W.join(', '));
   if (p.quelle) q('Maße aus', p.quelle);
   L.push('', `Maßstab 1:${Math.round(1000 / P.k)}, längste Hausseite ${P.groesse} mm, Grundplatte ${fmt(P.platte.x1 - P.platte.x0, 0)} × ${fmt(P.platte.y1 - P.platte.y0, 0)} mm`, `Wand ${m(DRUCK.wand)} mm, Fensterscheiben ${m(DRUCK.scheibe)} mm, Dachspiel ${m(DRUCK.dachSpiel)} mm, Spiel am Kragen ${m(DRUCK.spiel)} mm`);
   if (P.teelichter.length) L.push(`${P.teelichter.length} Teelichtmulde${P.teelichter.length > 1 ? 'n' : ''} Ø ${m(DRUCK.teelicht)} mm, darüber ${fmt(P.lichtHoehe, 0)} mm Platz`);

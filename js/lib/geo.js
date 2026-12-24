@@ -134,6 +134,8 @@ export const diff3 = (a, b) => (a.isEmpty() || !b || b.isEmpty() ? a : track(a.s
 export const inter3 = (a, b) => (a.isEmpty() || b.isEmpty() ? leer3() : track(a.intersect(b)));
 export const schiebe3 = (m, x, y, z) => track(m.translate([x, y, z]));
 export const drehe3 = (m, rx, ry, rz) => track(m.rotate([rx, ry, rz]));
+/** Nur die Hälfte behalten, in der n·x ≥ d ist (n muss nicht normiert sein). */
+export const halb3 = (m, n, d) => (m.isEmpty() ? m : track(m.trimByPlane(n, d / Math.hypot(...n))));
 /** Lage aus drei Achsen und Ursprung (Spalten u, v, w, o). */
 export const lege = (m, u, v, w, o) => track(m.transform([...u, 0, ...v, 0, ...w, 0, ...o, 1]));
 /**
@@ -190,10 +192,10 @@ export const EPS = 0.012; // Absatz zwischen gestapelten Platten, damit ihre Rä
 export const vol3 = (m) => (m.isEmpty() ? 0 : m.volume());
 export function kasten3(m) { const b = m.boundingBox(); return [...b.min, ...b.max]; }
 export const stuecke3 = (m) => { const d = m.decompose(); const n = d.length; for (const q of d) q.delete(); return n; };
-/** Rechenreste ohne Volumen (Splitter) entfernen, die beim Schneiden zusammenfallender Flächen übrig bleiben. */
+/** Rechenreste (Splitter und Häutchen dünner als 0,06 mm) entfernen, die beim Schneiden zusammenfallender Flächen übrig bleiben, und kleine geschlossene Hohlräume (negatives Volumen) füllen. */
 export function ohneSplitter(m, unter = 0.4) {
   const d = m.decompose(); if (d.length < 2) { for (const q of d) q.delete(); return m; }
-  const gut = d.filter((q) => Math.abs(q.volume()) >= unter); if (gut.length === d.length || !gut.length) { for (const q of d) q.delete(); return m; }
+  const gut = d.filter((q) => { const v = q.volume(); return (v >= unter && (v > 3 || (2 * v) / q.surfaceArea() > 0.06)) || v < -60; }); if (gut.length === d.length || !gut.length) { for (const q of d) q.delete(); return m; }
   const r = gut.length === 1 ? track(gut[0]) : track(wasm().Manifold.compose(gut)); for (const q of d) if (q !== r) q.delete(); return r;
 }
 /** Entartete Dreiecke und überzählige Punkte auf ebenen Flächen entfernen. */

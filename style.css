@@ -93,6 +93,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .hint:empty { display: none; }
+.hint button.link { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+#fassung { margin: 0 0 12px; }
 
 /* Kacheln */
 .opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 0 0 6px; }

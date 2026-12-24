@@ -120,7 +120,7 @@ export class Buehne {
       // Schein der Fenster auf Garten und Dachunterseiten
       for (const l of erg.lampen) { const p = new THREE.PointLight(0xffa552, 0, 130, 1.25); p.position.set(l.x, l.y, l.z); p.userData.i = l.i; this.lampen.add(p); }
       const k = new THREE.PointLight(0xffb060, 0, 260, 1.0); k.userData.i = 1.2; k.position.set(0, 0, 24); this.lampen.add(k);
-      this.gruppe.add(...erg.kerzen.map(([x, y]) => this.kerze(x, y, erg.kerzeZ)));
+      this.gruppe.add(...erg.kerzen.map((q) => this.kerze(...q)));
     }
     this.sicht = art; const K = this.kasten, gr = Math.max(K.w, K.t, K.h);
     for (const b of [this.boden, this.nachtboden]) b.position.set(K.c[0], K.c[1], K.z0 - (art === 'platte' ? 3.1 : 0.02));
@@ -130,10 +130,10 @@ export class Buehne {
     const q = this.kastenAlt; if (!halten || alt !== art) this.einpassen(false); else if (q && Math.abs(K.h - q.h) + Math.abs(K.w - q.w) + Math.abs(K.t - q.t) > 6) this.einpassen(true);
     this.kastenAlt = K; this.zeichne();
   }
-  kerze(x, y, z) {
+  kerze(x, y, z, hoch = 1) {
     const o = new THREE.Group(), a = new THREE.CylinderGeometry(19, 19, 17, 40), b = new THREE.SphereGeometry(4.2, 18, 14); this.geos.push(a, b); a.rotateX(Math.PI / 2); b.scale(1, 1, 2.1);
-    const k = new THREE.Mesh(a, new THREE.MeshStandardMaterial({ color: 0xfaf7ef, roughness: 0.6 })); k.position.set(x, y, z + 8.5); this.flamme ||= new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb347, emissiveIntensity: 0.15 });
-    const f = new THREE.Mesh(b, this.flamme); f.position.set(x, y, z + 24); o.add(k, f); return o;
+    const k = new THREE.Mesh(a, new THREE.MeshStandardMaterial({ color: 0xfaf7ef, roughness: 0.6 })); k.position.set(x, y, z + 8.5 * hoch); k.scale.z = hoch; this.flamme ||= new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffb347, emissiveIntensity: 0.15 });
+    const f = new THREE.Mesh(b, this.flamme); f.position.set(x, y, z + 24 * hoch); f.scale.setScalar(hoch); o.add(k, f); return o;
   }
 
   /** Licht an oder aus. */

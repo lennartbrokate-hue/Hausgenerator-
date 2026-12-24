@@ -3,9 +3,10 @@
 // Die Helligkeit ist ein Richtwert für die Anzeige, keine Messung.
 import { DRUCK as D } from '../params.js';
 import { wert, ort } from './plan.js';
+import { hellBei } from './echtplan.js';
 
 const ABS = [1.30, 1.52, 1.80], WARM = [1.0, 0.60, 0.27]; // Absorption je mm und Lichtfarbe (R, G, B)
-const REICH = 62; // Abklinglänge im weißen Innenraum (mm)
+const W0 = D.wand + 0.3, REICH = 62; // Abklinglänge im weißen Innenraum (mm)
 const SRGB = (() => { const t = new Uint8Array(4096); for (let i = 0; i < 4096; i++) { const v = i / 4095, s = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; t[i] = Math.max(0, Math.min(255, Math.round(s * 255))); } return t; })();
 
 /** Fläche (Polygone, gerade-ungerade) mit dem Wert dv auf das Raster addieren; Zeile 0 = Unterkante. */
@@ -36,7 +37,7 @@ export function rastern(bild, w, h, x0, y0, px, polygone, dv) {
 /** Lichtstärke im Raum an einer Stelle der Hauswand (0…1), ohne die Wand selbst. */
 function lichtfeld(P) {
   if (P.dunkel) return () => 0; // Nebengebäude ohne Teelicht
-  const L = (P.teelichter.length ? P.teelichter : [[0, 0]]).map(([x, y]) => [x, y, 20]);
+  const L = (P.teelichter.length ? P.teelichter : [[0, 0]]).map(([x, y]) => [x, y, P.boden + D.rasen + 20]);
   return (x, y, z) => { let e = 0; for (const l of L) { const q = (x - l[0]) ** 2 + (y - l[1]) ** 2 + (z - l[2]) ** 2; e = Math.max(e, (REICH * REICH) / (q + REICH * REICH)); } return 0.1 + 0.98 * e; };
 }
 /** Wie viel Tageslicht wirft die Stelle zurück? Dünne Scheiben lassen einen Teil nach innen durch (Alphakanal, 0…255). anteil: 0 = Scheibe, 1 = Wand. */
@@ -49,10 +50,11 @@ export function leuchtbild(P, flaeche, px = 4) {
   for (const S of f.A) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe);
   for (const S of f.E) rastern(T, W, H, 0, y0, px, S.toPolygons(), D.stufe);
   const aussen = T.slice(); for (const S of f.I) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe); // Vorhänge und Figuren liegen innen: bei Tag nicht zu sehen
-  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, ci = w.haupt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[ci === 1 ? 1 : 0]);
+  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, hell = w.echt ? Array.from({ length: W }, (_, i) => hellBei(P, w, Math.min(w.len - W0, Math.max(W0, (i + 0.5) / px)))) : null, ci = w.haupt && !w.echt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[ci === 1 ? 1 : 0]);
   const zw = P.gauben.filter((g) => g.art === 'zwerch' && g.seite === w.id && w.haupt); let summe = 0, unten = 0, nu = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const u = (i + 0.5) / px, z = y0 + (j + 0.5) / px, q = ort(w.r, u, -D.wand - 1), idx = j * W + i; let e = feld(q[0], q[1], z);
+    if (hell) e *= Math.max(weich((hell[i] - z + 0.4) / 1.6), 0); else
     if (w.haupt && z > P.zT - 0.5) { // im Dach nur, wo der Lichtraum bis an die Wand reicht
       const h = z - P.zT; let frei = d.typ === 'platte' ? 1 : 0;
       if (giebel) frei = weich((wert(d.licht, Math.abs(u - w.len / 2)) - h + 0.4) / 1.6);

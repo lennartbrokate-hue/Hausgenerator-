@@ -55,7 +55,7 @@
         <p class="sublabel">Dein Haus über die Adresse</p>
         <form class="suche" id="adressform"><input class="input" id="adresse" type="text" autocomplete="street-address" placeholder="Straße Hausnummer, Ort" aria-label="Adresse"><button class="btn" id="btnSuche">Suchen</button></form>
         <div id="treffer"></div>
-        <p class="hint" id="adresshinweis">Maße und Dachform kommen aus den amtlichen 3D-Gebäuden (nur Deutschland). Die Adresse geht dabei an OpenStreetMap.</p>
+        <p class="hint" id="adresshinweis">Grundriss, Dachflächen und Hang kommen aus amtlichen Daten. Dach und Gelände sind per Laser aus dem Flugzeug gemessen. Das geht nur in Deutschland. Die Adresse geht dabei an OpenStreetMap.</p>
         <p class="sublabel">Oder mit einem Haustyp anfangen</p>
         <div class="streifen" id="vorlagen"></div>
       </details>
@@ -65,12 +65,13 @@
         <div data-regler="haus.b" data-t="Tiefe" data-h="von vorn nach hinten" data-min="4" data-max="24" data-step="0.1" data-e="m"></div>
         <div data-zahl="haus.g" data-t="Vollgeschosse" data-h="ohne Dachgeschoss" data-min="1" data-max="4"></div>
         <div data-regler="haus.gh" data-t="Geschosshöhe" data-h="von Fußboden zu Fußboden" data-min="2.3" data-max="4" data-step="0.05" data-e="m"></div>
-        <div data-regler="haus.ks" data-t="Kniestock" data-h="Wand über der obersten Decke" data-min="0" data-max="2" data-step="0.05" data-e="m"></div>
+        <div data-regler="haus.ks" data-t="Kniestock" data-h="Wand über der obersten Decke" data-min="0" data-max="2" data-step="0.05" data-e="m" id="rKs"></div>
         <div data-regler="haus.sh" data-t="Sockel" data-h="Fußboden über dem Rasen" data-min="0" data-max="1.5" data-step="0.05" data-e="m"></div>
         <p class="hint" id="hoeheHinweis"></p>
       </details>
 
       <details class="step" id="st3"><summary><span class="no">3</span><b>Dach</b><small data-sum="3"></small></summary>
+        <div id="fassung" hidden><div class="seg" id="fassungWahl"><button data-v="echt" aria-pressed="false">Wie in echt</button><button data-v="einfach" aria-pressed="false">Vereinfacht</button></div><p class="hint" id="fassungHinweis"></p></div>
         <div class="opts" id="dachform"></div>
         <div data-regler="dach.neigung" data-t="Dachneigung" data-min="3" data-max="75" data-step="1" data-e="°" id="rNeigung"></div>
         <div id="dachrichtung"></div>
@@ -103,8 +104,12 @@
         <div class="knopfreihe" id="nebenNeu"></div>
       </details>
 
-      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten, Winter, Schrift</b><small data-sum="6"></small></summary>
+      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten, Hang, Winter, Schrift</b><small data-sum="6"></small></summary>
         <div data-regler="garten.rand" data-t="Garten ums Haus" data-min="0.8" data-max="4" data-step="0.1" data-e="m"></div>
+        <p class="sublabel">Hang <small>von der Haustür aus gesehen</small></p>
+        <div data-regler="garten.hang.y" data-t="Steigt nach hinten" data-h="mit Minus: fällt nach hinten ab" data-min="-35" data-max="35" data-step="1" data-e="%"></div>
+        <div data-regler="garten.hang.x" data-t="Steigt nach rechts" data-h="mit Minus: fällt nach rechts ab" data-min="-35" data-max="35" data-step="1" data-e="%"></div>
+        <p class="hint" id="hangHinweis"></p>
         <label class="haken"><input type="checkbox" data-haken="garten.weg"> Weg zur Haustür und Einfahrt</label>
         <label class="haken"><input type="checkbox" data-haken="garten.terrasse"> Terrasse hinter dem Haus</label>
         <p class="sublabel">Rund um das Grundstück</p><div class="seg" data-wahl="garten.grenze" id="grenze"></div>

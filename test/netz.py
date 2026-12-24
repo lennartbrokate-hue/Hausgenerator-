@@ -1,6 +1,7 @@
 # Nachgebildete Dienste für die Adresssuche: Nominatim, Overpass und basemap.de. Die Kachel mit den 3D-Gebäuden ist echt
-# (Rostock, © GeoBasis-DE / BKG 2026, CC BY 4.0), die Straßen stammen aus OpenStreetMap (ODbL), die Adressen sind erfunden.
-import gzip, json, os
+# (Rostock, © GeoBasis-DE / BKG 2026, CC BY 4.0), ebenso die Kachel mit den Geländehöhen; die Straßen stammen aus OpenStreetMap
+# (ODbL), die Adressen sind erfunden.
+import gzip, io, json, math, os, re
 DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'daten'); D2R = 3.141592653589793 / 180
 KORS = {'Access-Control-Allow-Origin': '*'}
 rad = lambda r: [r[0] * D2R, r[1] * D2R, r[2] * D2R, r[3] * D2R, r[4], r[5]]
@@ -10,8 +11,17 @@ SUB = {'asset': {'version': '1.0'}, 'geometricError': 30, 'root': {'boundingVolu
 adr = lambda strasse, nr, la, lo: {'lat': str(la), 'lon': str(lo), 'display_name': f'{strasse} {nr}, Musterstadt', 'address': {'road': strasse, **({'house_number': nr} if nr else {}), 'postcode': '00000', 'city': 'Musterstadt'}}
 ORTE = {'eins': [adr('Fichtenweg', '1', 54.075440, 12.091800)], 'viele': [adr('Fichtenweg', '', 54.07544, 12.0918), adr('Satower Straße', '', 54.0753, 12.0925)], 'nichts': [], 'leer': [adr('Neubauweg', '3', 54.0600, 12.1500)]}
 
+def hangkachel(x, y, ost, nord, la=54.075440, lo=12.091800):
+    """Geländekachel als schiefe Ebene: ost und nord = Steigung in m je m, kodiert wie das DGM5 (0,1 m)."""
+    from PIL import Image
+    n = 2 ** 15 * 512; s = math.sin(la * D2R); px, py = (lo + 180) / 360 * n, (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * n; m = 40075016.686 * math.cos(la * D2R) / n; B = bytearray()
+    for j in range(512):
+        for i in range(512):
+            h = 60 + ost * (x * 512 + i + 0.5 - px) * m - nord * (y * 512 + j + 0.5 - py) * m; v = round((h + 10000) * 10); B += bytes((v >> 16, (v >> 8) & 255, v & 255))
+    f = io.BytesIO(); Image.frombytes('RGB', (512, 512), bytes(B)).save(f, 'PNG'); return f.getvalue()
+
 def dienste(ctx, stand):
-    """stand: dict mit ort (Schlüssel in ORTE), aus (Dienste, die ausfallen); zählt die Anfragen in stand['n']."""
+    """stand: dict mit ort (Schlüssel in ORTE), aus (Dienste, die ausfallen), hang (Steigung nach Osten und Norden statt des echten Geländes); zählt die Anfragen in stand['n']."""
     stand.setdefault('n', {}); stand.setdefault('aus', set())
     def weg(r, art, **k):
         stand['n'][art] = stand['n'].get(art, 0) + 1
@@ -26,3 +36,10 @@ def dienste(ctx, stand):
         elif u.endswith('10_695_895.glb'): weg(r, 'gebaeude', body=gzip.open(os.path.join(DATEN, '10_695_895.glb.gz')).read(), typ='model/gltf-binary')
         else: r.fulfill(status=404, headers=KORS, body='')
     ctx.route('https://sgx.geodatenzentrum.de/**', kachel)
+    def gelaende(r):
+        x, y = map(int, re.search(r'/15/(\d+)/(\d+)\.png', r.request.url).groups())
+        if stand.get('hang'): weg(r, 'gelaende', body=hangkachel(x, y, *stand['hang']), typ='image/png'); return
+        f = os.path.join(DATEN, f'dgm5_15_{x}_{y}.webp')
+        if os.path.exists(f): weg(r, 'gelaende', body=open(f, 'rb').read(), typ='image/webp')
+        else: weg(r, 'gelaende', body=hangkachel(x, y, 0, 0), typ='image/png')
+    ctx.route('https://sg.geodatenzentrum.de/gdz_basemapde_3d_gelaende/**', gelaende)

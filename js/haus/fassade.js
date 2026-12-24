@@ -156,8 +156,8 @@ function gefache(R, w, ebenen, offen) {
  * gardinen, rnd }. Ergebnis: { U, A, I, E, loch, fehlt } mit den Flächen je Stufe.
  */
 export function fassade(w, c) {
-  const L = new Lagen(), U = union2([poly2([w.umriss]), ...(w.zusatz || []).map((q) => poly2([q]))]), len = w.len, zS = c.sockel;
-  const maske = (w.maske || []).map(([a, b, z, z0 = -5]) => rechteck(a, z0, b, z)), fehlt = [];
+  const L = new Lagen(), U = union2([poly2([w.umriss]), ...(w.zusatz || []).map((q) => poly2([q]))]), len = w.len, zS = c.sockel, boden = w.boden ?? -D.rasen, zu = boden - 5;
+  const maske = [...(w.maske || []).map(([a, b, z, z0 = -5]) => rechteck(a, z0, b, z)), ...(w.maskenflaechen || []).map((q) => poly2([q]))], fehlt = [];
   const loch = union2((w.durchgang || []).map((q) => poly2([q])).concat((w.zapfen || []).map(([u, v]) => rechteck(u - 2.15, v - 1.05, u + 2.15, v + 1.05))));
 
   // Wintergarten: fast nur Glas
@@ -166,17 +166,17 @@ export function fassade(w, c) {
     for (let i = 0; i < n; i++) { const x = 1.6 + i * (f + 1.4); r.push([x, 1.4, x + f, 60]); }
     const innen = offset2(U, -1.9, 'Miter'), P = diff2(inter2(rechtecke(r), innen), rechteck(-1, 1.4 + (hMin - 3.4) * 0.34, len + 1, 1.4 + (hMin - 3.4) * 0.34 + 1.0));
     L.mulde('A', P, 0, 0.8); L.mulde('I', w.r.len > 6 ? inter2(P, rechteck(D.wand + 0.2, 0, len - D.wand - 0.2, 99)) : P, 0, 0.8);
-    return { U, ...L.fertig(U, loch), loch, fehlt, bander: [] };
+    return { U, ...L.fertig(U, loch), loch, fehlt, bander: [], boden };
   }
 
   const offen = w.oeffnungen.map((o) => ({ ...o, S: oeffnungsflaeche(o) })), alleS = union2(offen.map((o) => o.S));
   const zoneU = c.unten === c.oben ? null : c.grenze;
   // Sockel: stehendes Band bis zum Fußboden
-  if (zS > 1.3) L.erhaben(diff2(diff2(rechteck(-0.4, -5, len + 0.4, zS), union2(offen.filter((o) => o.v0 < zS - 0.2).map((o) => rechteck(o.u - o.b / 2 - 0.6, -9, o.u + o.b / 2 + 0.6, 99)))), union2(maske)), 0, 0.4, true);
+  if (zS > 1.3) L.erhaben(diff2(diff2(rechteck(-0.4, zu, len + 0.4, zS), union2(offen.filter((o) => o.v0 < zS - 0.2).map((o) => (o.g < 0 ? rechteck(o.u - o.b / 2 - 0.6, o.a === 'terrasse' ? zu - 4 : o.v0 - 0.6, o.u + o.b / 2 + 0.6, o.v1 + 0.6) : rechteck(o.u - o.b / 2 - 0.6, zu - 4, o.u + o.b / 2 + 0.6, 99))))), union2(maske)), 0, 0.4, true);
   if (zoneU) L.erhaben(diff2(diff2(rechteck(-0.4, zoneU - 0.8, len + 0.4, zoneU + 0.8), union2(offen.map((o) => offset2(o.S, 0.6)))), union2(maske)), 0, 0.4);
 
-  const frei0 = diff2(U, union2([...maske, rechteck(-9, -9, len + 9, zS > 1.3 ? zS : -5)]));
-  const zonen = zoneU ? [[c.unten, inter2(frei0, rechteck(-9, -9, len + 9, zoneU - 0.8)), true], [c.oben, inter2(frei0, rechteck(-9, zoneU + 0.8, len + 9, 999)), false]] : [[c.unten, frei0, true]];
+  const frei0 = diff2(U, union2([...maske, rechteck(-9, zu - 4, len + 9, zS > 1.3 ? zS : zu)]));
+  const zonen = zoneU ? [[c.unten, inter2(frei0, rechteck(-9, zu - 4, len + 9, zoneU - 0.8)), true], [c.oben, inter2(frei0, rechteck(-9, zoneU + 0.8, len + 9, 999)), false]] : [[c.unten, frei0, true]];
   const matBei = (v) => (zoneU && v > zoneU ? c.oben : c.unten);
 
   // ---------------------------------------------------------------- Fenster, Türen, Tore
@@ -256,7 +256,7 @@ export function fassade(w, c) {
 
   // ---------------------------------------------------------------- Lichterkette unter dem Dachrand: kleine Rauten, dünn wie die Scheiben
   if (c.kette && !w.brand) {
-    const r = 1.0, L0 = [], gesperrt = union2([...offen.map((o) => offset2(o.S, 1.7)), ...maske, ...rand, ...ladenFlaechen.map((q) => rechteck(q[0] - 0.4, q[1] - 0.4, q[2] + 0.4, q[3] + 0.4)), ...(w.frei || []).map((q) => poly2([q])), offset2(loch, 1.2)]), innen = offset2(U, -(r + 0.7), 'Miter');
+    const r = 1.0, L0 = [], gesperrt = union2([...offen.map((o) => offset2(o.S, 1.7)), ...maske, ...rand, ...ladenFlaechen.map((q) => rechteck(q[0] - 0.4, q[1] - 0.4, q[2] + 0.4, q[3] + 0.4)), ...(w.frei || []).map((q) => poly2([q])), offset2(loch, 1.2)]), innen = w.echt ? inter2(offset2(U, -(r + 0.7), 'Miter'), rechteck(3.4, -99, len - 3.4, 999)) : offset2(U, -(r + 0.7), 'Miter');
     const kette = (P) => { let weit = 0; const l = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], q[1] - P[i][1])); for (const x of l) weit += x; const n = Math.max(1, Math.round(weit / 4.6)); for (let i = 0; i < n; i++) { let t = (weit * (i + 0.5)) / n; let j = 0; while (j < l.length - 1 && t > l[j]) t -= l[j++]; const a = P[j], b = P[j + 1], f = l[j] ? t / l[j] : 0; L0.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } };
     for (const q of c.kettenlinien || []) kette(q);
     const Rt = L0.map(([x, y]) => poly2([[[x - r, y], [x, y - r], [x + r, y], [x, y + r]]])).filter((q) => inter2(q, innen).area() > q.area() - 0.02 && istLeer(inter2(q, gesperrt)));
@@ -277,8 +277,8 @@ export function fassade(w, c) {
       L.mulde('A', Gg, 0, 0.4); L.mulde('I', inter2(Gg, rechteck(D.wand + 0.4, -9, len - D.wand - 0.4, 999)), 0, 0.4);
     }
   }
-  const bander = []; if (zS > 1.3) bander.push([-D.rasen, zS, 0.4, true]); if (zoneU) bander.push([zoneU - 0.8, zoneU + 0.8, 0.4, false]);
-  return { U, ...L.fertig(U, loch, union2((w.frei || []).map((q) => poly2([q])))), loch, fehlt, bander };
+  const bander = []; if (zS > 1.3) bander.push([boden, zS, 0.4, true]); if (zoneU) bander.push([zoneU - 0.8, zoneU + 0.8, 0.4, false]);
+  return { U, ...L.fertig(U, loch, union2((w.frei || []).map((q) => poly2([q])))), loch, fehlt, bander, boden };
 }
 
 /**
@@ -291,7 +291,7 @@ export function wand3(f, r, kurz = [0, 0]) {
   if (kurz[0] < 0) U = union2([U, inter2(schiebe2(U, kurz[0], 0), rechteck(-99, -99, 1, 999))]); if (kurz[1] < 0) U = union2([U, inter2(schiebe2(U, -kurz[1], 0), rechteck(len - 1, -99, len + 99, 999))]);
   if (kurz[0] > 0 || kurz[1] > 0) U = inter2(U, rechteck(Math.max(0, kurz[0]) || -99, -99, kurz[1] > 0 ? len - kurz[1] : len + 99, 999));
   U = diff2(U, f.loch);
-  const nA = f.A.length, nI = f.I.length, boden = -D.rasen, innen = [], aussen = [], ein = (j) => offset2(U, -EPS * j), P = (cs) => cs.toPolygons(), fest = P(f.loch).map((c) => [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]);
+  const nA = f.A.length, nI = f.I.length, boden = f.boden ?? -D.rasen, innen = [], aussen = [], ein = (j) => offset2(U, -EPS * j), P = (cs) => cs.toPolygons(), fest = P(f.loch).map((c) => [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]);
   // je Platte die Umrisse auf der Außenseite und, zum Kern hin gekippt, auf der Innenseite
   for (let k = 0; k < nI; k++) { const p = P(diff2(ein(nI - k), f.I[k])); innen.push({ P0: p, P1: gekippt(p, -ST, boden + 0.1, fest, true), z0: -D0 + k * ST, z1: -D0 + (k + 1) * ST }); }
   for (let k = nA - 1; k >= 0; k--) { const p = P(diff2(ein(nA - k), f.A[k])); aussen.push({ P0: gekippt(p, -ST, boden + 0.1, fest), P1: p, z0: -(k + 1) * ST, z1: -k * ST, auf: true }); }

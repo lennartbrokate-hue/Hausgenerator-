@@ -3,7 +3,8 @@
 import { zufall } from '../params.js';
 import { ort } from './plan.js';
 import { dachrand } from './grundstueck.js';
-import { OHNE, eckig, zuNah, punktAbstand } from './lage.js';
+import { vorDerWand } from './hang.js';
+import { OHNE, eckig, feld, vorWand, weiter, punkt, zuNah, punktAbstand } from './lage.js';
 
 const spanne = (r, u0, u1, w0, w1) => { const a = ort(r, u0, w0), b = ort(r, u1, w1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
 
@@ -14,16 +15,17 @@ export function gartenplan(P) {
   const bau = [], daecher = [];
   for (const { B, T } of alle) {
     const nimm = (r, an) => bau.push({ B, an, Q: eckig(r, T) });
-    if (B.dach) { const o = dachrand(B), h = [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2]; nimm(h, null); daecher.push(eckig([h[0] - o.l - 0.6, h[1] - o.v - 0.6, h[2] + o.r + 0.6, h[3] + o.h + 0.6], T)); }
+    if (B.echt) for (const q of B.stuecke) { bau.push({ B, an: null, Q: q.Q.map((c) => punkt(T, c)) }); daecher.push(weiter(q.Q, q.o + 0.6).map((c) => punkt(T, c))); }
+    else if (B.dach) { const o = dachrand(B), h = [-B.L / 2, -B.B / 2, B.L / 2, B.B / 2]; nimm(h, null); daecher.push(eckig([h[0] - o.l - 0.6, h[1] - o.v - 0.6, h[2] + o.r + 0.6, h[3] + o.h + 0.6], T)); }
     for (const A of [...B.anbauten, ...B.carports]) { const r = [A.x0, A.y0, A.x1, A.y1]; if (!A.stock) nimm(r, A); daecher.push(eckig(r, T, 1.8)); }
-    for (const q of B.vordaecher) daecher.push(eckig(spanne(q.w.r, q.u - q.b / 2, q.u + q.b / 2, 0, q.t), T, 0.6));
+    for (const q of B.vordaecher) daecher.push(feld(q.w.r, q.u - q.b / 2 - 0.6, q.u + q.b / 2 + 0.6, -0.6, q.t + 0.6, T));
   }
   const frei = (Q, ausser = null) => !bau.some((b) => !(ausser && b.an === ausser) && zuNah(b.Q, Q, -0.2)), wege = [], dazu = (art, r, T) => wege.push({ art, r, T, Q: eckig(r, T) });
   /** Streifen von einer Wand nach außen bis zum Rand der Platte oder bis kurz vor das nächste Gebäude. */
   const streifen = (art, T, w, u0, u1, an = null, mind = 0) => { // mind: so lang ist er auf jeden Fall (unter einem Carport)
-    let l = 6; const weit = Math.max(G.x1 - G.x0, G.y1 - G.y0) * 1.5, Q = (x) => eckig(spanne(w.r, u0, u1, 0.1, x), T);
+    let l = 6; const weit = Math.max(G.x1 - G.x0, G.y1 - G.y0) * 1.5, Q = (x) => feld(w.r, u0, u1, 0.1, x, T);
     while (l < weit && frei(Q(l), an)) l += 4; if (l < weit) { l -= 4; while (l > 6 && !frei(Q(l + 1), an)) l -= 1; l = Math.max(l, mind); if (l < 12) return; }
-    const r = spanne(w.r, u0, u1, 0, l); if (T === OHNE) { r[0] = Math.max(r[0], G.x0); r[1] = Math.max(r[1], G.y0); r[2] = Math.min(r[2], G.x1); r[3] = Math.min(r[3], G.y1); } dazu(art, r, T);
+    if (w.echt) { dazu(art, [u0, -l, u1, 0], vorWand(w.r, T)); return; } const r = spanne(w.r, u0, u1, 0, l); if (T === OHNE) { r[0] = Math.max(r[0], G.x0); r[1] = Math.max(r[1], G.y0); r[2] = Math.min(r[2], G.x1); r[3] = Math.min(r[3], G.y1); } dazu(art, r, T);
   };
   if (g.weg) {
     for (const { B, T } of alle) { // Weg zur Haustür
@@ -40,14 +42,14 @@ export function gartenplan(P) {
   if (P.wagen && g.weg) { // endet die Einfahrt vor dem Auto oder ist sie schmaler, bekommt es einen eigenen Stellplatz
     const { T, b, l, Q } = P.wagen; if (!wege.some((w) => w.art === 'einfahrt' && Q.every(([x, y]) => punktAbstand(x, y, w.Q) < 0.01))) dazu('einfahrt', [-b / 2 - 1, -l / 2 - 1, b / 2 + 1, l / 2 + 1], T);
   }
-  if (g.terrasse) for (const w of P.waende.filter((q) => q.haupt)) for (const f of w.oeffnungen.filter((q) => q.a === 'terrasse' && q.g === 0)) {
-    const b = Math.max(f.b * 1.7, 3.6 * k) / 2, t = Math.max(11, Math.min(3 * k, P.rand - (g.grenze !== 'keine' ? 5 : 2))), r = spanne(w.r, Math.max(1, f.u - b), Math.min(w.len - 1, f.u + b), 0, t);
+  if (g.terrasse) for (const w of P.waende.filter((q) => q.haupt)) for (const f of w.oeffnungen.filter((q) => q.a === 'terrasse' && q.g <= 0 && (!P.hang || (P.hang && q.v0 - vorDerWand(P, w.r, q.u, q.u, 3)[0] < 1.4 * k)))) {
+    const b = Math.max(f.b * 1.7, 3.6 * k) / 2, t = Math.max(11, Math.min(3 * k, P.rand - (g.grenze !== 'keine' ? 5 : 2))); if (w.echt) { const u0 = Math.max(1, f.u - b), u1 = Math.min(w.len - 1, f.u + b); let l = t; while (l > 6 && !frei(feld(w.r, u0, u1, 0.1, l + 1))) l -= 1; if (l > 6 && !wege.some((q) => zuNah(q.Q, feld(w.r, u0, u1, 0.1, l), 0))) { dazu('terrasse', [u0, -l, u1, 0], vorWand(w.r)); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); } continue; } const r = spanne(w.r, Math.max(1, f.u - b), Math.min(w.len - 1, f.u + b), 0, t);
     r[0] = Math.max(r[0], G.x0 + 1.5); r[2] = Math.min(r[2], G.x1 - 1.5); r[1] = Math.max(r[1], y0 + 1.5); r[3] = Math.min(r[3], G.y1 - 1.5);
-    const Q = eckig(r); if (frei(Q) && !wege.some((q) => q.art === 'terrasse' && zuNah(q.Q, Q, 0))) dazu('terrasse', r, OHNE);
+    const Q = eckig(r); if (frei(Q) && !wege.some((q) => q.art === 'terrasse' && zuNah(q.Q, Q, 0))) { dazu('terrasse', r, OHNE); wege[wege.length - 1].tuer = ort(w.r, f.u, 2); }
   }
   // Balkontüren und Fensterflächen dürfen Bäume nicht verdecken
   const sperre = [...daecher, ...wege.map((w) => w.Q)]; if (P.wagen) sperre.push(P.wagen.Q);
-  for (const { B, T } of alle) { for (const q of B.balkone) sperre.push(eckig(spanne(q.w.r, q.u - q.b / 2 - 0.8, q.u + q.b / 2 + 0.8, 0, q.t + 0.8), T)); for (const s of B.stufen) sperre.push(eckig(spanne(s.r, s.u0 - 0.6, s.u1 + 0.6, 0, s.t + 0.6), T)); }
+  for (const { B, T } of alle) { for (const q of B.balkone) sperre.push(feld(q.w.r, q.u - q.b / 2 - 0.8, q.u + q.b / 2 + 0.8, 0, q.t + 0.8, T)); for (const s of B.stufen) sperre.push(feld(s.r, s.u0 - 0.6, s.u1 + 0.6, 0, s.t + 0.6, T)); }
   const hecken = [], grenze = [], hoch = Math.max(5.5, Math.min(9, 0.75 * k)), e = 0.9, art = g.grenze;
   if (art !== 'keine') {
     const hb = art === 'hecke' ? 2.8 : 3.0, zh = art === 'zaun' ? Math.max(6, Math.min(10, 0.95 * k)) : Math.max(6, Math.min(11, 1.05 * k));

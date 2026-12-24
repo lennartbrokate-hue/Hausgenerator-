@@ -1,5 +1,5 @@
 # Bilder für die README neu erzeugen. Aufruf: python3 test/bilder.py     (schreibt bilder/*.jpg)
-import io
+import io, json, subprocess
 from seite import *
 from netz import dienste
 from PIL import Image
@@ -23,9 +23,17 @@ with sync_playwright() as pw:
          ('efh', {'vordach': 'giebel', 'winter': {'schnee': True, 'fenster': True, 'kette': True}, 'neben': [{'art': 'garage', 'x': 10.2, 'y': 1.2}], 'garten': {'grenze': 'zaun', 'auto': 'klein', 'baeume': 'viele'}, 'farben': {'auto': 'rot'}, 'text': {'vorn': 'Zuhause', 'nummer': '7'}}, True)]
     X = []
     for id, mehr, licht in N: print(p.evaluate('([i, m]) => stelle(i, m)', [id, mehr])); p.evaluate('(l) => schau(l, [0.62, -1, 0.42], false, 1)', licht); X.append(bild(640, 537))
-    zusammen(X, 3, 'neu_in_1_1.jpg'); ctx.close()
-    ctx = br.new_context(viewport={'width': 1400, 'height': 880}); dienste(ctx, {'ort': 'eins'}); p = oeffnen(ctx, fehler)
+    zusammen(X, 3, 'neu_in_1_1.jpg')
+    # Version 1.2: Dächer aus der Adresssuche, oben vereinfacht, unten Fläche für Fläche; Häuser am Hang
+    H = json.loads(subprocess.run(['node', '--import', './test/register.mjs', 'test/kachelhaus.mjs', '17', '98', '154', '30'], cwd=ROOT, capture_output=True, text=True, check=True).stdout); D = []
+    for art in ('einfach', 'echt'):
+        for nr in ('17', '98', '154', '30'): print(nr, art, p.evaluate('(q) => stelle(q, {})', H[nr][art])['probleme']); p.evaluate("() => schau(false, [-0.6, -1, 0.5], false, 0.96)"); D.append(bild())
+    zusammen(D, 4, 'dach_wie_in_echt.jpg'); G = []; hang = lambda q, x, y, **k: {**q, 'garten': {**q['garten'], 'hang': {'x': x, 'y': y}, 'grenze': 'zaun'}, **k}
+    efh = p.evaluate("() => { const q = structuredClone(ausHaustyp('efh')); return q; }")
+    for q, dir, licht in ((hang(efh, 0, -27), [0.62, 1, 0.3], False), (hang(H['154']['echt'], 4, 15), [-0.62, -1, 0.36], False), (hang(efh, 0, -27), [0.62, 1, 0.3], True)): print(p.evaluate('(q) => stelle(q, {})', q)['probleme']); p.evaluate('([l, d]) => schau(l, d, false, 1)', [licht, dir]); G.append(bild(640, 537))
+    zusammen(G, 3, 'hang.jpg'); ctx.close()
+    ctx = br.new_context(viewport={'width': 1400, 'height': 880}); dienste(ctx, {'ort': 'eins', 'hang': (0.07, -0.09)}); p = oeffnen(ctx, fehler)
     p.evaluate("document.querySelector('#vorlagen .opt[data-v=\"friesen\"]').click()"); fertig(p); p.evaluate("document.querySelector('#st1').open = false; document.querySelector('#st3').open = true"); p.wait_for_timeout(400); p.screenshot(path=f'{AUS}/oberflaeche.jpg', type='jpeg', quality=84)
-    p.evaluate("document.querySelector('#st3').open = false; document.querySelector('#st1').open = true"); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.click('#btnSuche'); p.wait_for_selector('.lageplan', timeout=30000); p.wait_for_timeout(700); [p.evaluate("(g) => document.querySelector(`.lageplan .g[data-g='${g}']`).dispatchEvent(new MouseEvent('click', { bubbles: true }))", g) for g in (2, 3)]; p.wait_for_timeout(200); p.click('#hausNehmen'); fertig(p); p.evaluate("document.querySelector('.leiste-inhalt').scrollTop = 0"); p.wait_for_timeout(3200); p.screenshot(path=f'{AUS}/adresse.jpg', type='jpeg', quality=84)
+    p.evaluate("document.querySelector('#st3').open = false; document.querySelector('#st1').open = true"); p.fill('#adresse', 'Fichtenweg 1, Musterstadt'); p.click('#btnSuche'); p.wait_for_function("document.querySelector('.plantext') && document.querySelector('.plantext').innerText.includes('Hang: fällt')", timeout=30000); p.wait_for_timeout(700); [p.evaluate("(g) => document.querySelector(`.lageplan .g[data-g='${g}']`).dispatchEvent(new MouseEvent('click', { bubbles: true }))", g) for g in (2, 3)]; p.wait_for_timeout(200); p.click('#hausNehmen'); fertig(p); p.evaluate("document.querySelector('.leiste-inhalt').scrollTop = 0"); p.wait_for_timeout(3200); p.screenshot(path=f'{AUS}/adresse.jpg', type='jpeg', quality=84)
     br.close()
 print(fehler[:3])

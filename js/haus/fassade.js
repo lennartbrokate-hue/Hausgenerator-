@@ -117,7 +117,7 @@ function bretter(R, v0) {
 const strebe = (x0, y0, x1, y1, b) => { const l = Math.hypot(x1 - x0, y1 - y0), n = [(-(y1 - y0) / l) * (b / 2), ((x1 - x0) / l) * (b / 2)]; return poly2([[[x0 - n[0], y0 - n[1]], [x1 - n[0], y1 - n[1]], [x1 + n[0], y1 + n[1]], [x0 + n[0], y0 + n[1]]].reverse()], 'NonZero'); };
 
 /** Gefache eines Fachwerks: Fläche R ohne Balken. ebenen = Höhen der Schwellen und Rähme. */
-function gefache(R, w, ebenen, offen) {
+export function gefache(R, w, ebenen, offen) {
   const b = 1.7, balken = [], schraeg = [], len = w.len, [, y0, , y1] = bounds2(R), E = ebenen.filter((e) => e > y0 + 6 && e < y1 - 5);
   const H = [y0, ...E, y1];
   balken.push([0, y0, b, y1], [len - b, y0, len, y1]);
@@ -284,19 +284,20 @@ export function fassade(w, c) {
 /**
  * Wand mit Relief als ein Körper in Hauslage. Von der Kernplatte aus werden nach außen und innen immer kleinere Platten
  * gestapelt; so entsteht das Relief ohne 3D-Schnitt. kurz = [links, rechts]: so viel kürzer ist die Wand an den Enden
- * (dort übernimmt die Nachbarwand die Ecke), negativ = länger.
+ * (dort übernimmt die Nachbarwand die Ecke), negativ = länger. f.stufe: Höhe einer Stufe; f.gerade: Kanten ohne 45°-Schräge,
+ * für das flache Relief im Modellbau.
  */
 export function wand3(f, r, kurz = [0, 0]) {
-  const D0 = D.wand, len = r.len; let U = f.U;
-  if (kurz[0] < 0) U = union2([U, inter2(schiebe2(U, kurz[0], 0), rechteck(-99, -99, 1, 999))]); if (kurz[1] < 0) U = union2([U, inter2(schiebe2(U, -kurz[1], 0), rechteck(len - 1, -99, len + 99, 999))]);
-  if (kurz[0] > 0 || kurz[1] > 0) U = inter2(U, rechteck(Math.max(0, kurz[0]) || -99, -99, kurz[1] > 0 ? len - kurz[1] : len + 99, 999));
+  const D0 = D.wand, len = r.len, ST = f.stufe ?? D.stufe, kippe = f.gerade ? (p) => p : gekippt; let U = f.U;
+  if (kurz[0] < 0) U = union2([U, inter2(schiebe2(U, kurz[0], 0), rechteck(-99, -999, 1, 999))]); if (kurz[1] < 0) U = union2([U, inter2(schiebe2(U, -kurz[1], 0), rechteck(len - 1, -999, len + 99, 999))]);
+  if (kurz[0] > 0 || kurz[1] > 0) U = inter2(U, rechteck(Math.max(0, kurz[0]) || -99, -999, kurz[1] > 0 ? len - kurz[1] : len + 99, 999));
   U = diff2(U, f.loch);
   const nA = f.A.length, nI = f.I.length, boden = f.boden ?? -D.rasen, innen = [], aussen = [], ein = (j) => offset2(U, -EPS * j), P = (cs) => cs.toPolygons(), fest = P(f.loch).map((c) => [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]);
   // je Platte die Umrisse auf der Außenseite und, zum Kern hin gekippt, auf der Innenseite
-  for (let k = 0; k < nI; k++) { const p = P(diff2(ein(nI - k), f.I[k])); innen.push({ P0: p, P1: gekippt(p, -ST, boden + 0.1, fest, true), z0: -D0 + k * ST, z1: -D0 + (k + 1) * ST }); }
-  for (let k = nA - 1; k >= 0; k--) { const p = P(diff2(ein(nA - k), f.A[k])); aussen.push({ P0: gekippt(p, -ST, boden + 0.1, fest), P1: p, z0: -(k + 1) * ST, z1: -k * ST, auf: true }); }
+  for (let k = 0; k < nI; k++) { const p = P(diff2(ein(nI - k), f.I[k])); innen.push({ P0: p, P1: kippe(p, -ST, boden + 0.1, fest, true), z0: -D0 + k * ST, z1: -D0 + (k + 1) * ST }); }
+  for (let k = nA - 1; k >= 0; k--) { const p = P(diff2(ein(nA - k), f.A[k])); aussen.push({ P0: kippe(p, -ST, boden + 0.1, fest), P1: p, z0: -(k + 1) * ST, z1: -k * ST, auf: true }); }
   let E = f.E; if (kurz[0] > 0 || kurz[1] > 0) { const g = offset2(U, -EPS * (nA + 2)); E = E.map((e) => inter2(e, g)); } else E = E.map((e) => inter2(e, offset2(f.U, -EPS * (nA + 2))));
-  for (let k = 0; k < E.length; k++) { const p = P(E[k]); if (!p.length) break; aussen.push({ P0: p, P1: gekippt(p, ST, boden + 0.1), z0: k * ST, z1: (k + 1) * ST, auf: true }); }
+  for (let k = 0; k < E.length; k++) { const p = P(E[k]); if (!p.length) break; aussen.push({ P0: p, P1: kippe(p, ST, boden + 0.1), z0: k * ST, z1: (k + 1) * ST, auf: true }); }
   let m; try { m = stapel3([...innen, { P0: P(U), P1: P(U), z0: -D0 + nI * ST, z1: -nA * ST }, ...aussen]); if (stuecke3(m) > 1) throw new Error('Reliefstück ohne Verbindung'); } catch (e) {
     // seltener Fall mit verschränkten Umrissen: dasselbe Relief als 3D-Schnitt mit geraden Stufen
     m = diff3(prisma(U, -D0, 0), union3([...f.A.map((S, k) => prisma(S, -(k + 1) * ST, 1)), ...f.I.map((S, k) => prisma(S, -D0 - 1, -D0 + (k + 1) * ST))])); m = union3([m, ...E.map((S, k) => prisma(S, -0.2, (k + 1) * ST))]); wand3.ersatz = (wand3.ersatz || 0) + 1;

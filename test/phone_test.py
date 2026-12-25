@@ -3,20 +3,12 @@
 import sys, math
 from seite import *
 from netz import dienste
+from phone_lage import LAGE
 OUT = os.environ.get('OUT', os.path.join(ROOT, 'test', 'aus', 'handy')); os.makedirs(OUT, exist_ok=True)
 mist = []
 def check(ok, was):
     print(('ok  ' if ok else 'XX  ') + was, flush=True)
     if not ok: mist.append(was)
-LAGE = """() => {
-  const da = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('[hidden]') && (!e.closest('details:not([open])') || e.matches('summary')); };
-  const klein = [], schrift = [], ab = [];
-  for (const e of document.querySelectorAll('button, summary, label.haken, nav label, nav a, .input, .wert')) { if (!da(e) || e.disabled) continue; const r = e.getBoundingClientRect(); if (r.height < 39.5) klein.push((e.id || e.className || e.textContent.trim().slice(0, 18)) + ' ' + Math.round(r.height)); }
-  for (const e of document.querySelectorAll('input[type=text]')) if (da(e) && parseFloat(getComputedStyle(e).fontSize) < 16) schrift.push(e.id || e.getAttribute('aria-label'));
-  for (const e of document.querySelectorAll('.opt span, .btn, .seg button, .fach')) if (da(e) && e.scrollWidth > e.clientWidth + 1) ab.push(e.textContent.trim().slice(0, 24));
-  const f = document.querySelector('.leiste-fuss').getBoundingClientRect(), b = document.querySelector('.buehne').getBoundingClientRect();
-  return { sw: document.scrollingElement.scrollWidth, iw: innerWidth, ih: innerHeight, klein, schrift, ab, fuss: f.bottom, bh: b.height, bw: b.width };
-}"""
 def ziehen(cdp, von, nach, n=12):
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(von)]})
     for k in range(1, n + 1):

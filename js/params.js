@@ -2,7 +2,7 @@
 // Ohne Geometriekern, damit Oberfläche, Rechenprozess und Tests dieselben Angaben nutzen.
 // Alle Hausmaße in Metern, alle Druckmaße in Millimetern.
 
-export const VERSION = '1.4';
+export const VERSION = '1.5';
 
 /** Druckwerte (mm) – fest hinterlegt; nach dem ersten Probedruck hier anpassen. */
 export const DRUCK = {
@@ -39,7 +39,9 @@ export const PALETTE = [
   M('grau', 'Grau', '#9B9EA0'), M('marineblau', 'Marineblau', '#0078BF'), M('dunkelgruen', 'Dunkelgrün', '#68724D'), M('gruen', 'Grün', '#61C680'),
   M('beige', 'Beige', '#E8DBB7'), M('weiss', 'Weiß', '#FFFFFF'), M('eisblau', 'Eisblau', '#A3D8E1'), B('rotbasic', 'Rot kräftig', '#C12E1F'),
 ];
-export const farbeVon = (id) => (id === HAUSFARBE.id ? HAUSFARBE : PALETTE.find((f) => f.id === id) || (/^#[0-9a-f]{6}$/i.test(id) ? { id, label: 'Eigene Farbe', color: id.toUpperCase(), kind: 'PLA' } : PALETTE[0]));
+/** Durchsichtige Fensterscheiben im Modellbau. */
+export const KLAR = { id: 'klar', label: 'Transparent', color: '#DCE9EF', kind: 'PLA-Translucent' };
+export const farbeVon = (id) => (id === HAUSFARBE.id ? HAUSFARBE : id === KLAR.id ? KLAR : PALETTE.find((f) => f.id === id) || (/^#[0-9a-f]{6}$/i.test(id) ? { id, label: 'Eigene Farbe', color: id.toUpperCase(), kind: 'PLA' } : PALETTE[0]));
 
 /** Farbe auf dem Bildschirm: reines Schwarz und Weiß etwas zurückgenommen, sonst verschwindet das Relief. */
 export const anzeige = (hex) => (hex === '#000000' ? '#26282b' : hex === '#FFFFFF' ? '#efece4' : hex);
@@ -74,6 +76,33 @@ export const NEBEN = { garage: 'Garage', schuppen: 'Schuppen', carport: 'Carport
 export const VORDACH = { kein: 'Keins', giebel: 'Giebel', pult: 'Schräg', flach: 'Flach' };
 export const GRENZE = { keine: 'Offen', hecke: 'Hecke', zaun: 'Zaun', mauer: 'Mauer' };
 export const AUTOS = { kein: 'Keins', klein: 'Kleinwagen', kombi: 'Kombi', bus: 'Transporter' };
+
+// ---------------------------------------------------------------------------
+// Modellbau: dasselbe Haus genau im Maßstab, in seinen Farben und mit Fenstern zum Einsetzen
+// ---------------------------------------------------------------------------
+export const MODI = { licht: 'Lichthaus', modell: 'Modellbau' };
+/** Übliche Maßstäbe (Nenner, Name): Modellbahnen nach NEM 010. 1:100 nehmen viele Bausätze für H0 und TT zugleich. */
+export const MASSSTAEBE = [[87, 'H0'], [120, 'TT'], [160, 'N'], [220, 'Z'], [100, 'H0 und TT'], [45, 'Spur 0']];
+export const MASSSTAB = [20, 250]; // kleinster und größter Nenner
+/** Druckwerte (mm) für den Modellbau – fest hinterlegt; nach dem ersten Probedruck hier anpassen. */
+export const MODELL = {
+  tasche: 1.8, auflage: 0.7, // so tief sitzt ein Fenster von außen in der Wand; so breit ist die Kante dahinter, an der es anliegt
+  glas: 0.4, sprosse: 0.8, rahmen: 1.2, // Fenster liegend gedruckt: Höhe der Scheibe (zwei Schichten), der Sprossen und des Rahmens
+  tuer: 1.4, blatt: 1.0, // Türen und Tore: Tiefe der Tasche (dahinter bleibt die Wand geschlossen) und Dicke
+  luft: 0.12, luftOben: 0.25, // Luft je Seite und unter dem Sturz: Dort hängt die Brücke beim Drucken etwas durch
+  fuge: 0.25, // Stufe des Reliefs: Fugen und Faschen 0,25 mm, Sockel 0,5 mm
+  gitter: 0.6, versenkt: 0.4, // Fachwerk: Dicke des Balkengitters und wie tief es in der Wand liegt
+  laden: 1.0, // Dicke der Fensterläden
+  dach: 0.8, // Tiefe der Tasche für ein Dachfenster
+};
+/** Farben, die nur im Modellbau vorkommen. „wand“ = wie die Wand, „rahmen“ = wie die Fensterrahmen. */
+export const MODELLFARBEN = { sockel: 'grau', rahmen: 'weiss', glas: 'eisblau', tuer: 'rahmen', tor: 'rahmen', laden: 'dunkelgruen', balken: 'schwarz', dachfenster: 'rahmen' };
+/** Farbe der Wände, solange niemand eine andere wählt. */
+export const WANDFARBE = { putz: 'beige', klinker: 'terrakotta', fachwerk: 'weiss', holz: 'braun' };
+/** Farben eines Gebäudes im Modellbau: Sockel, Wände unten und oben. */
+export function wandfarben(p) { const F = p.fassade, unten = F.farbe || WANDFARBE[F.unten], oben = F.farbeOben || (F.oben === F.unten ? unten : WANDFARBE[F.oben]), s = p.modell.farben.sockel; return { sockel: s === 'wand' ? unten : s, unten, oben }; }
+/** Farbe eines Bauteils im Modellbau (Schlüssel aus MODELLFARBEN). */
+export const modellfarbe = (p, k) => { const f = p.modell.farben; return f[k] === 'rahmen' ? f.rahmen : f[k]; };
 
 // ---------------------------------------------------------------------------
 // Vorlagen
@@ -194,7 +223,7 @@ function normAnbau(a, g) {
 const normGauben = (v) => liste(v, MAX_GAUBEN, (g) => ({ art: wahl(g.art, GAUBEN, 'schlepp'), seite: wahl(g.seite, SEITEN, 'v'), x: rund(zahl(g.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(g.b, 1, 6, 1.7)) }));
 const normDachfenster = (v) => liste(v, MAX_DACHFENSTER, (f) => ({ seite: wahl(f.seite, SEITEN, 'v'), x: rund(zahl(f.x, 0.03, 0.97, 0.5), 3), y: rund(zahl(f.y, 0, 1, 0.45), 3), b: rund(zahl(f.b, 0.5, 2.4, 1)), h: rund(zahl(f.h, 0.7, 2.4, 1.4)) }));
 const normSchornstein = (C, D) => ({ an: C.an == null ? D.an : !!C.an, x: rund(zahl(C.x, 0.05, 0.95, D.x), 3), y: rund(zahl(C.y, 0.1, 0.9, D.y), 3) });
-const normFassade = (F) => ({ unten: wahl(F.unten, FASSADEN, 'putz'), oben: wahl(F.oben, FASSADEN, 'putz'), laeden: !!F.laeden, fenster: wahl(F.fenster, FENSTERARTEN, 'kreuz') });
+const normFassade = (F) => ({ unten: wahl(F.unten, FASSADEN, 'putz'), oben: wahl(F.oben, FASSADEN, 'putz'), laeden: !!F.laeden, fenster: wahl(F.fenster, FENSTERARTEN, 'kreuz'), ...(farbe(F.farbe, '') ? { farbe: farbe(F.farbe, '') } : {}), ...(farbe(F.farbeOben, '') ? { farbeOben: farbe(F.farbeOben, '') } : {}) }); // farbe, farbeOben: eigene Wandfarben im Modellbau
 const normBalkone = (v, g) => liste(v, MAX_BALKONE, (b) => ({ seite: wahl(b.seite, SEITEN, 'v'), g: ganz(b.g, 1, g, 1), x: rund(zahl(b.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(b.b, 1.4, 8, 3)), t: rund(zahl(b.t, 0.8, 2.4, 1.4)) }));
 /** Fenster und Türen je Seite; D: was gilt, wenn zu einer Seite nichts angegeben ist. */
 function normSeiten(S, D, haus) {
@@ -217,7 +246,7 @@ export const NEBENMASSE = { garage: { l: 3.2, b: 6, h: 2.6 }, schuppen: { l: 3, 
  */
 export function normNeben(n0) {
   const n = n0 || {}, art = wahl(n.art, NEBEN, 'garage'), kl = art !== 'haus', M = NEBENMASSE[art], H = n.haus || { ...n, gh: kl ? n.h : n.gh }, echt = art === 'carport' ? null : normEcht(H.echt), gross = echt ? 45 : 24, an = kl ? '' : wahl(n.an, SEITEN, '');
-  const haus = { l: rund(zahl(H.l, 1.8, gross, M.l)), b: rund(zahl(H.b, 1.8, gross, M.b)), ...(kl ? { g: 1, gh: rund(zahl(H.gh, 1.9, 6, M.h)), sh: 0, ks: 0 } : { g: ganz(H.g, 1, 4, 1), gh: rund(zahl(H.gh, 2.3, 4, 2.8)), sh: rund(zahl(H.sh, 0, 1.5, 0.3)), ks: rund(zahl(H.ks, 0, 2, 0.5)) }), brand: seitenliste(H.brand), ...normNachbar(H), ...(echt ? { echt, ...normFormen(H, echt) } : {}) };
+  const haus = { l: rund(zahl(H.l, 1.8, gross, M.l)), b: rund(zahl(H.b, 1.8, gross, M.b)), ...(kl ? { g: 1, gh: rund(zahl(H.gh, 1.9, 6, M.h)), sh: 0, ks: 0 } : { g: ganz(H.g, 1, 4, 1), gh: rund(zahl(H.gh, 2.3, 4, 2.8)), sh: rund(zahl(H.sh, 0, 1.5, 0.3)), ks: rund(zahl(H.ks, 0, 2, 0.5)) }), brand: seitenliste(H.brand), ...normNachbar(H) }; if (echt) Object.assign(haus, { echt }, normFormen(H, echt, haus));
   const A = n.n || {}, tuer = n.tuer === '' ? '' : wahl(n.tuer, SEITEN, 'v'), D = Object.fromEntries(SEITENFOLGE.map((s) => [s, { n: ganz(A[s], 0, 8, s === 'v' || s === 'h' ? 3 : 2), tuer: s === tuer ? 0.5 : null }]));
   return {
     art, ...(Number.isInteger(n.nr) && n.nr >= 0 && n.nr < 1000 ? { nr: n.nr } : {}), x: rund(zahl(n.x, -60, 60, 9)), y: rund(zahl(n.y, -60, 60, 0)), w: rund(zahl(n.w, -180, 180, 0), 1), an, haus,
@@ -239,10 +268,16 @@ export function normEcht(E) {
   if (!ok) return null; const nb = (Array.isArray(E.nb) ? E.nb : []).filter((q) => Array.isArray(q) && q.length === 6 && q.every((v) => Number.isFinite(v) && Math.abs(v) < 200)).slice(0, 80).map((q) => q.map((v) => rund(v, 2))); const hang = normHang(E.hang); return { V, F, ...(nb.length ? { nb } : {}), ...(hang.x || hang.y ? { hang } : {}), ...(E.laser ? { laser: true } : {}) }; // laser: Dach nach den Höhen aus der Laserbefliegung
 }
 
-/** Von Hand geänderte Dachformen eines Hauses aus der Adresssuche: basis = sein Dach vorher, formen = Änderungen je Dachkörper (haus/dachwahl.js). */
-function normFormen(H, echt) {
-  const F = H.formen, B = echt && F && typeof F === 'object' ? normEcht(H.basis) : null; if (!B) return {}; const formen = {}; for (const [k, f] of Object.entries(F).slice(0, 24)) if (/^\d{1,2}_\d{1,2}$/.test(k) && f && typeof f === 'object' && typeof f.form === 'string' && NEIGUNG_ECHT[f.form]) { const N = NEIGUNG_ECHT[f.form]; formen[k] = { form: f.form, neigung: rund(zahl(f.neigung, N[0], N[1], (N[0] + N[1]) / 2), 1), dreh: ganz(f.dreh, 0, 3, 0), traufe: rund(zahl(f.traufe, 1.8, 30, 3)) }; }
-  return Object.keys(formen).length ? { basis: { V: B.V, F: B.F, ...(B.nb ? { nb: B.nb } : {}), ...(B.laser ? { laser: true } : {}) }, formen } : {};
+/** Von Hand geänderte Dachformen und Höhen eines Hauses aus der Adresssuche: basis = sein Dach vorher, formen = Änderungen je Dachkörper, ur = Geschosse, Geschosshöhe und Sockel, die zu basis gehören (haus/dachwahl.js). jetzt: die geprüften Höhen. */
+function normFormen(H, echt, jetzt) {
+  const F = H.formen && typeof H.formen === 'object' ? H.formen : {}, U = H.ur, B = echt && (H.formen || U) ? normEcht(H.basis) : null; if (!B) return {}; const formen = {}, ur = U && ['g', 'gh', 'sh'].every((k) => Number.isFinite(U[k])) ? { g: ganz(U.g, 1, 8, 1), gh: rund(zahl(U.gh, 1, 8, 2.8)), sh: rund(zahl(U.sh, 0, 3, 0)) } : null, hoch = !!ur && ['g', 'gh', 'sh'].some((k) => ur[k] !== jetzt[k]); for (const [k, f] of Object.entries(F).slice(0, 24)) if (/^\d{1,2}_\d{1,2}$/.test(k) && f && typeof f === 'object' && typeof f.form === 'string' && NEIGUNG_ECHT[f.form]) { const N = NEIGUNG_ECHT[f.form]; formen[k] = { form: f.form, neigung: rund(zahl(f.neigung, N[0], N[1], (N[0] + N[1]) / 2), 1), dreh: ganz(f.dreh, 0, 3, 0), traufe: rund(zahl(f.traufe, 1.8, 30, 3)) }; }
+  const da = Object.keys(formen).length > 0; return da || hoch ? { basis: { V: B.V, F: B.F, ...(B.nb ? { nb: B.nb } : {}), ...(B.laser ? { laser: true } : {}) }, ...(da ? { formen } : {}), ...(hoch ? { ur } : {}) } : {};
+}
+
+/** Angaben zum Modellbau. platte: mit Grundplatte und Garten. */
+function normModell(m) {
+  const o = m && typeof m === 'object' ? m : {}, F = o.farben || {}, D = MODELLFARBEN, mit = { sockel: ['wand'], glas: ['klar', 'offen'], tuer: ['rahmen'], tor: ['rahmen'], dachfenster: ['rahmen'] };
+  return { massstab: rund(zahl(o.massstab, MASSSTAB[0], MASSSTAB[1], 87), 1), platte: !!o.platte, farben: Object.fromEntries(Object.keys(D).map((k) => [k, (mit[k] || []).includes(F[k]) ? F[k] : farbe(F[k], D[k])])) };
 }
 
 /** Angaben prüfen, ergänzen und auf druckbare Bereiche begrenzen. */
@@ -250,9 +285,10 @@ export function normalize(p0) {
   const q = p0 && typeof p0 === 'object' ? p0 : {}, D = DEFAULTS, H = q.haus || {}, R = q.dach || {}, F = q.fassade || {}, S = q.seiten || {}, C = q.schornstein || {}, A = q.garten || {}, Li = q.licht || {}, T = q.text || {}, K = q.farben || {};
   const echt = normEcht(H.echt), haus = { l: rund(zahl(H.l, echt ? 3 : 4, echt ? 45 : 24, D.haus.l)), b: rund(zahl(H.b, echt ? 3 : 4, echt ? 45 : 24, D.haus.b)), g: ganz(H.g, 1, 4, D.haus.g), gh: rund(zahl(H.gh, 2.3, 4, D.haus.gh)), sh: rund(zahl(H.sh, 0, 1.5, D.haus.sh)), ks: rund(zahl(H.ks, 0, 2, D.haus.ks)), brand: seitenliste(H.brand), ...normNachbar(H) }; // brand: Seiten, an denen ein Nachbarhaus Wand an Wand steht
   // Seitenverhältnis begrenzen, damit das Teelicht noch hineinpasst
-  if (echt) Object.assign(haus, { echt }, normFormen(H, echt)); else { if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3); }
+  if (echt) Object.assign(haus, { echt }, normFormen(H, echt, haus)); else { if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3); }
   const dach = normDach(R, D.dach), W = q.winter || {};
   return {
+    modus: wahl(q.modus, MODI, 'licht'), ...(q.modus === 'modell' || q.modell ? { modell: normModell(q.modell) } : {}),
     groesse: Math.round(zahl(q.groesse, 80, 180, D.groesse)), haus, dach,
     gauben: normGauben(q.gauben),
     dachfenster: normDachfenster(q.dachfenster),
@@ -301,6 +337,8 @@ export function ausVorlage(id, behalten = {}) {
 }
 
 export const fmt = (v, n = 1) => (+v).toFixed(n).replace('.', ',');
+/** Maßstab im Modellbau in Worten: „1:87 (H0)“, „1:42,5“. */
+export const massstabText = (p) => { const m = p.modell.massstab, s = MASSSTAEBE.find((q) => q[0] === m); return `1:${fmt(m, m % 1 ? 1 : 0)}${s ? ` (${s[1]})` : ''}`; };
 export function safeName(s) {
   const t = String(s).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue');
   return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'Haus';

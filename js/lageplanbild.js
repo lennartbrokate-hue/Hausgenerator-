@@ -15,8 +15,8 @@ function flaechen(B, T, dach) {
 }
 /** Zeichnung des Grundstücks. wahl: Nummer des gewählten Nebengebäudes. */
 export function lageplanbild(P, wahl = null) {
-  const g = P.platte, G = gartenplan(P), p = P.p, F = (id) => anzeige(farbeVon(id).color), dach = F(p.farben.dach), m = 3, vb = [g.x0 - m, -g.y1 - m, g.x1 - g.x0 + 2 * m, g.y1 - g.y0 + 2 * m];
-  let S = `<rect x="${g.x0}" y="${-g.y1}" width="${g.x1 - g.x0}" height="${g.y1 - g.y0}" rx="4" fill="${F(p.farben.platte)}"/><rect x="${g.x0}" y="${-g.y1}" width="${g.x1 - g.x0}" height="${g.y1 - G.y0}" rx="4" fill="${F(p.winter.schnee ? p.farben.schnee : p.farben.garten)}"/>`;
+  const g = P.platte, G = gartenplan(P), p = P.p, F = (id) => anzeige(farbeVon(id).color), dach = F(p.farben.dach), ohne = p.modus === 'modell' && !p.modell.platte, m = ohne ? 8 : 3, vb = [g.x0 - m, -g.y1 - m, g.x1 - g.x0 + 2 * m, g.y1 - g.y0 + 2 * m];
+  let S = ohne ? `<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#dfe6df"/>` : `<rect x="${g.x0}" y="${-g.y1}" width="${g.x1 - g.x0}" height="${g.y1 - g.y0}" rx="4" fill="${F(p.farben.platte)}"/><rect x="${g.x0}" y="${-g.y1}" width="${g.x1 - g.x0}" height="${g.y1 - G.y0}" rx="4" fill="${F(p.winter.schnee ? p.farben.schnee : p.farben.garten)}"/>`;
   for (const w of G.wege) S += `<polygon points="${Pf(w.Q)}" fill="${F(p.farben.platte)}"/>`;
   for (const h of G.hecken) S += `<polygon points="${Pf(eckig(h.r))}" fill="rgba(0,60,20,.35)"/>`; for (const q of G.grenze) S += `<line x1="${q.x}" y1="${-q.y}" x2="${q.x + q.u[0] * q.l}" y2="${-q.y - q.u[1] * q.l}" stroke="#fff" stroke-width="2"/>`;
   for (const b of G.baeume) S += `<circle cx="${b.x}" cy="${-b.y}" r="${b.r}" fill="rgba(0,70,25,.35)"/>`;

@@ -7,13 +7,14 @@ import { bauplan, nebenbau, wandhoehe, GEGENUEBER } from './haus/plan.js';
 import { firstlage, dachseiten, passt, stelleAuf, wandBei } from './haus/echtplan.js';
 import { eckig } from './haus/lage.js';
 import { gelaende } from './haus/hang.js';
-import { dachauswahl, andereDachform, andereDachwerte } from './haus/dachwahl.js';
+import { dachauswahl, andereDachform, andereDachwerte, andereHoehen, zuTief } from './haus/dachwahl.js';
+import { fensterart } from './haus/fenstermasse.js';
 import { dachbild } from './dachbild.js';
 import { Adresssuche } from './adresse/suche.js';
 import { mitHaustuer } from './adresse/hausform.js';
 import {
-  VERSION, PALETTE, HAUSFARBE, SEITEN, DACHFORMEN, NEIGUNG, NEIGUNG_ECHT, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, ANBAUNEIGUNG, BAEUME, SCHICHTEN, VORLAGEN, NEBEN, NEBENMASSE, VORDACH, GRENZE, AUTOS,
-  MAX_GAUBEN, MAX_ANBAUTEN, MAX_BALKONE, MAX_OEFFNUNGEN, MAX_NEBEN, MAX_DACHFENSTER, farbeVon, anzeige, ausVorlage, andereFassung, normalize, normNeben, normOeffnung, fmt, hangText, safeName, standardCharge,
+  VERSION, PALETTE, HAUSFARBE, KLAR, MODI, MASSSTAEBE, SEITEN, DACHFORMEN, NEIGUNG, NEIGUNG_ECHT, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, ANBAUNEIGUNG, BAEUME, SCHICHTEN, VORLAGEN, NEBEN, NEBENMASSE, VORDACH, GRENZE, AUTOS,
+  MAX_GAUBEN, MAX_ANBAUTEN, MAX_BALKONE, MAX_OEFFNUNGEN, MAX_NEBEN, MAX_DACHFENSTER, farbeVon, anzeige, ausVorlage, andereFassung, normalize, normNeben, normOeffnung, fmt, hangText, massstabText, safeName, standardCharge, wandfarben, modellfarbe,
 } from './params.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,8 @@ const S = { p: null, erg: null, sicht: 'haus', licht: false, offen: false, seite
 const klein = () => window.matchMedia('(max-width: 900px)').matches;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const GEBAEUDE = /^(haus|dach|gauben|dachfenster|schornstein|fassade|seiten|anbauten|balkone|vordach)(\.|$)/;
+/** Entsteht gerade ein Modell für die Modellbahn (sonst ein Lichthaus)? */
+const modellbau = () => S.p.modus === 'modell';
 /** Das Gebäude, das die Schritte 2 bis 5 ändern: dein Haus (S.nb = null) oder eines daneben. Beide haben dieselben Angaben. */
 const bau = () => (S.nb == null ? S.p : S.p.neben[S.nb]);
 /** Sein Bauplan. */
@@ -32,7 +35,9 @@ const dachteil = () => S.teile.find((k) => k.key === S.teil);
 const dachAendern = (fn) => { const q = bau(), h = fn(q.haus); if (h) q.haus = h; else melde('Das geht auf diesem Grundriss nicht. Das Dach bleibt, wie es war.', true); };
 const lies = (o, k) => k.split('.').reduce((q, x) => (q == null ? undefined : q[x]), o);
 const hole = (k) => { if (k.startsWith('teil.')) return (dachteil() || {})[k.slice(5)]; const v = lies(GEBAEUDE.test(k) ? bau() : S.p, k); return v === undefined && k.startsWith('fassade.') ? lies(S.p, k) : v; }; // ohne eigene Fassade gilt die vom Haupthaus
-const setze = (k, v) => { if (k.startsWith('teil.')) { dachAendern((H) => andereDachwerte(H, S.teil, { [k.slice(5)]: v })); return; } const t = k.split('.'), l = t.pop(); t.reduce((o, x) => o[x], GEBAEUDE.test(k) ? bau() : S.p)[l] = v; };
+/** Bei Häusern aus der Adresssuche gehen Wände und Dach mit, wenn sich Geschosse, Geschosshöhe oder Sockel ändern. */
+const HOEHE = /^haus\.(g|gh|sh)$/, hoehen = (w) => { const kl = S.nb != null && bau().art !== 'haus', G = { g: [1, 4], gh: kl ? [1.9, 6] : [2.3, 4], sh: [0, 1.5] }; dachAendern((H) => andereHoehen(H, Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(Math.min(G[k][1], Math.max(G[k][0], v)) * 100) / 100])))); };
+const setze = (k, v) => { if (k.startsWith('teil.')) { dachAendern((H) => andereDachwerte(H, S.teil, { [k.slice(5)]: v })); return; } if (HOEHE.test(k) && bau().haus.echt) { hoehen({ [k.slice(5)]: v }); return; } const t = k.split('.'), l = t.pop(); t.reduce((o, x) => o[x], GEBAEUDE.test(k) ? bau() : S.p)[l] = v; };
 const nebenName = (i) => { const L = S.p.neben, a = L[i].art, n = L.slice(0, i + 1).filter((q) => q.art === a).length + (a === 'haus' ? 1 : 0); return n > 1 ? `${NEBEN[a]} ${n}` : NEBEN[a]; };
 const hm = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 const WEG = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -75,7 +80,8 @@ function baueLeiste() {
   for (const el of document.querySelectorAll('[data-regler]')) { const d = el.dataset; el.outerHTML = regler(d.regler, d.t, d.h, +d.min, +d.max, +d.step, d.e).replace('class="regler"', `class="regler" ${el.id ? `id="${el.id}"` : ''}`); }
   for (const el of document.querySelectorAll('[data-zahl]')) { const d = el.dataset; el.outerHTML = zahl(d.zahl, d.t, d.h, +d.min, +d.max).replace('class="zahlzeile"', `class="zahlzeile" ${el.id ? `id="${el.id}"` : ''}`); }
   $('dachform').innerHTML = Object.entries(DACHFORMEN).map(([v, t]) => `<button class="opt" data-v="${v}" aria-pressed="false"><svg viewBox="0 0 60 36" aria-hidden="true"><path d="${DACHBILD[v]}"/></svg><span>${t}</span></button>`).join(''); $('dachform').dataset.wahl = 'dach.form';
-  for (const [id, o] of [['deckung', DECKUNGEN], ['matUnten', FASSADEN], ['matOben', FASSADEN], ['fensterart', FENSTERARTEN], ['baeume', BAEUME], ['schicht', SCHICHTEN], ['vordach', VORDACH], ['grenze', GRENZE], ['auto', AUTOS]]) $(id).innerHTML = knoepfe(o);
+  $('massstaebe').innerHTML = MASSSTAEBE.map(([m, n]) => `<button data-v="${m}" aria-pressed="false">1:${m}<small>${n}</small></button>`).join(''); const wert = $('rMassstab').querySelector('.wert'); wert.insertAdjacentHTML('afterbegin', '<em>1 :</em>'); wert.lastElementChild.remove();
+  for (const [id, o] of [['modus', MODI], ['deckung', DECKUNGEN], ['matUnten', FASSADEN], ['matOben', FASSADEN], ['fensterart', FENSTERARTEN], ['baeume', BAEUME], ['schicht', SCHICHTEN], ['vordach', VORDACH], ['grenze', GRENZE], ['auto', AUTOS]]) $(id).innerHTML = knoepfe(o);
   $('seite').innerHTML = knoepfe(SEITEN);
   $('vorlagen').innerHTML = VORLAGEN.map((v) => `<button class="opt" data-v="${v.id}"><img src="bilder/vorlagen/${v.id}.jpg" alt="" loading="lazy" width="236" height="200"><span>${v.label}</span></button>`).join('');
   $('gaubeNeu').innerHTML = Object.entries(GAUBEN).map(([v, t]) => `<button class="btn quiet small" data-v="${v}">+ ${t}</button>`).join('');
@@ -98,7 +104,14 @@ function werte(wurzel = $('inhalt')) {
 // Anzeige
 // ---------------------------------------------------------------------------
 const liste = (id, schl, html) => { const el = $(id); if (el.dataset.schl === schl) return; el.dataset.schl = schl; el.innerHTML = html(); };
-const FACH = { dach: 'Dach', platte: 'Platte', garten: 'Garten', schnee: 'Schnee', balkon: 'Balkon', carport: 'Carport', grenze: 'Zaun', auto: 'Auto' };
+const FACH = { dach: 'Dach', platte: 'Platte', garten: 'Garten', schnee: 'Schnee', balkon: 'Balkon', carport: 'Carport', grenze: 'Zaun', auto: 'Auto' }, MODELLFACH = { sockel: 'Sockel', rahmen: 'Rahmen', glas: 'Scheiben', tuer: 'Haustür', tor: 'Garagentor', laden: 'Läden', balken: 'Balken', dachfenster: 'Dachfenster' };
+/** Lichthaus oder Modellbau: Was nur in einem der beiden gilt oder nur mit Grundplatte, ist sonst ausgeblendet (data-nur). */
+function zeigeModus() {
+  const p = S.p, P = S.plan, mo = modellbau(), mit = !mo || p.modell.platte, da = { licht: !mo, modell: mo, platte: mit, ohneplatte: !mit }; for (const e of document.querySelectorAll('[data-nur]')) e.hidden = !da[e.dataset.nur];
+  for (const i of $('vorlagen').querySelectorAll('img')) { const s = `bilder/vorlagen/${i.closest('.opt').dataset.v}${mo ? '_modell' : ''}.jpg`; if (i.getAttribute('src') !== s) i.src = s; }
+  $('st6Titel').textContent = mit ? 'Garten, Hang, Winter, Schrift' : 'Grundplatte, Hang, Schnee'; $('btnMassstab').hidden = !P.zuGross; if (!mo) return; const m = p.modell.massstab; $('rMassstab').dataset.n = m % 1 ? 1 : 0;
+  $('modellMass').textContent = `Dein Haus wird ${fmt(P.L, 0)} × ${fmt(P.B, 0)} mm groß${mit ? `, die Grundplatte ${fmt(P.platte.x1 - P.platte.x0, 0)} × ${fmt(P.platte.y1 - P.platte.y0, 0)} mm` : ''}.`; if (P.zuGross) $('btnMassstab').textContent = `Maßstab 1:${P.zuGross.ab} nehmen`;
+}
 
 // ---------------------------------------------------------------------------
 // Welches Gebäude ist dran?
@@ -119,11 +132,12 @@ function waehleBau(i, sagen = false) {
 }
 
 function zeigeAlles() {
-  const p = S.p; S.plan = bauplan(p); if (S.nb != null && !p.neben[S.nb]) S.nb = null; const q = bau(), P = plan(), H = q.haus, D = q.dach, nb = S.nb != null, kl = nb && q.art !== 'haus', cp = nb && q.art === 'carport'; zeigeBauwahl();
+  const p = S.p; S.plan = bauplan(p); if (S.nb != null && !p.neben[S.nb]) S.nb = null; const q = bau(), P = plan(), H = q.haus, D = q.dach, nb = S.nb != null, kl = nb && q.art !== 'haus', cp = nb && q.art === 'carport', mo = modellbau(); zeigeBauwahl(); zeigeModus();
   // Maße
   const echt = !!P.echt, spanne = (k, min, max) => { const r = document.querySelector(`[data-k="${k}"] input[type=range]`); r.min = min; r.max = max; };
   liste('bauArt', nb ? `${S.nb}` : '', () => (nb ? `<p class="sublabel">Was ist es?</p>${wahlfeld(`neben.${S.nb}.art`, NEBEN)}` : '')); $('bauArt').hidden = !nb;
-  for (const k of ['l', 'b']) spanne(`haus.${k}`, nb ? 1.8 : echt ? 3 : 4, echt ? 45 : kl ? (k === 'l' ? 9 : 12) : 24); spanne('haus.gh', kl ? 1.9 : 2.3, 4); $('rKs').hidden = echt || kl; $('zG').hidden = $('rSh').hidden = kl; $('rGh').hidden = kl && echt;
+  const druckbar = (mm) => Math.ceil((mm / S.plan.k) * 20 - 1e-6) / 20; // kleinstes Maß, das der Drucker in diesem Maßstab noch schafft
+  for (const k of ['l', 'b']) spanne(`haus.${k}`, nb ? Math.max(1.8, kl ? druckbar(15) : 0) : echt ? 3 : 4, echt ? 45 : kl ? (k === 'l' ? 9 : 12) : 24); spanne('haus.gh', kl ? Math.max(1.9, druckbar(13)) : 2.3, kl ? Math.max(4, Math.ceil(H.gh)) : 4); $('rKs').hidden = echt || kl; $('zG').hidden = $('rSh').hidden = kl;
   const gh = $('rGh').querySelector('.kopfz > span'); gh.innerHTML = kl ? 'Höhe der Wände' : 'Geschosshöhe<small>von Fußboden zu Fußboden</small>';
   // Dach
   $('st3').hidden = $('st4').hidden = cp; if (cp) { $('hoeheHinweis').textContent = 'Ein Carport hat ein flaches Dach auf vier Pfosten. Dach und Fassade gibt es bei ihm nicht.'; if (S.sicht === 'fassade') setTimeout(() => sicht('haus'), 0); }
@@ -137,39 +151,63 @@ function zeigeAlles() {
   $('deckung').hidden = $('deckung').previousElementSibling.hidden = flachDach; $('kaminOrt').hidden = !q.schornstein.an;
   const gaubenGehen = !kl && (echt ? dachseiten(P, 0.42).length > 0 : D.form !== 'flach' && D.form !== 'pult'); for (const e of [$('gauben'), $('gaubeNeu'), $('gauben').previousElementSibling]) e.hidden = !gaubenGehen; $('gaubeNeu').hidden = !gaubenGehen || q.gauben.length >= MAX_GAUBEN; for (const b of $('gaubeNeu').children) b.hidden = echt && b.dataset.v === 'zwerch';
   const seiten = echt ? SEITEN : D.form === 'sattel' || D.form === 'krueppel' ? (D.dreh % 2 ? { l: 'Links', r: 'Rechts' } : { v: 'Vorn', h: 'Hinten' }) : SEITEN;
-  liste('gauben', q.gauben.map((g) => g.art).join() + Object.keys(seiten).join(''), () => q.gauben.map((g, i) => `<div class="karte" data-liste="gauben" data-i="${i}"><div class="titel"><b>${GAUBEN[g.art]}</b><button class="weg" aria-label="Gaube entfernen">${WEG}</button></div>${wahlfeld(`gauben.${i}.seite`, seiten)}${regler(`gauben.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`gauben.${i}.b`, 'Breite', '', 1, 6, 0.1, 'm')}</div>`).join(''));
+  liste('gauben', q.gauben.map((g) => g.art).join() + Object.keys(seiten).join(''), () => q.gauben.map((g, i) => `<div class="karte" data-liste="gauben" data-i="${i}"><div class="titel"><b>${GAUBEN[g.art]}</b><button class="weg" aria-label="Gaube entfernen">${WEG}</button></div>${wahlfeld(`gauben.${i}.seite`, seiten)}${regler(`gauben.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`gauben.${i}.b`, 'Breite', '', 1, 6, 0.1, 'm')}<p class="hint fehlt" data-fehlt hidden></p></div>`).join(''));
   // Dachfenster: auf Dächern mit Giebeln nur auf den Dachflächen, auf Flach- und Pultdach ohne Seite
   const ohneSeite = echt ? flachDach : D.form === 'flach' || D.form === 'pult'; $('dachfensterNeu').hidden = q.dachfenster.length >= MAX_DACHFENSTER; $('fensterTeil').hidden = kl;
-  liste('dachfenster', `${q.dachfenster.length}|${ohneSeite}|${Object.keys(seiten).join('')}`, () => q.dachfenster.map((f, i) => `<div class="karte" data-liste="dachfenster" data-i="${i}"><div class="titel"><b>Dachfenster${q.dachfenster.length > 1 ? ` ${i + 1}` : ''}</b><button class="weg" aria-label="Dachfenster entfernen">${WEG}</button></div>${ohneSeite ? '' : wahlfeld(`dachfenster.${i}.seite`, seiten)}${regler(`dachfenster.${i}.x`, 'Lage links – rechts', '', 0.03, 0.97, 0.01)}${regler(`dachfenster.${i}.y`, ohneSeite ? 'Lage vorn – hinten' : 'Lage unten – oben', '', 0, 1, 0.01)}${regler(`dachfenster.${i}.b`, 'Breite', '', 0.5, 2.4, 0.05, 'm')}${regler(`dachfenster.${i}.h`, ohneSeite ? 'Tiefe' : 'Höhe', ohneSeite ? '' : 'die Schräge hinauf', 0.7, 2.4, 0.05, 'm')}</div>`).join(''));
-  const ob = P.zT / P.k + (P.dach.typ === 'platte' ? P.dach.hoch : P.dach.hf) / P.k; $('hoeheHinweis').textContent = echt ? `Höchster Punkt ${fmt(ob)} m über dem Rasen. Die Höhen kommen aus den Daten${kl ? '' : ', Geschosse und Sockel bestimmen hier nur, wo die Fenster sitzen'}.` : `Traufe ${fmt(P.zT / P.k)} m, höchster Punkt ${fmt(ob)} m über dem Rasen.`;
+  liste('dachfenster', `${q.dachfenster.length}|${ohneSeite}|${Object.keys(seiten).join('')}`, () => q.dachfenster.map((f, i) => `<div class="karte" data-liste="dachfenster" data-i="${i}"><div class="titel"><b>Dachfenster${q.dachfenster.length > 1 ? ` ${i + 1}` : ''}</b><button class="weg" aria-label="Dachfenster entfernen">${WEG}</button></div>${ohneSeite ? '' : wahlfeld(`dachfenster.${i}.seite`, seiten)}${regler(`dachfenster.${i}.x`, 'Lage links – rechts', '', 0.03, 0.97, 0.01)}${regler(`dachfenster.${i}.y`, ohneSeite ? 'Lage vorn – hinten' : 'Lage unten – oben', '', 0, 1, 0.01)}${regler(`dachfenster.${i}.b`, 'Breite', '', 0.5, 2.4, 0.05, 'm')}${regler(`dachfenster.${i}.h`, ohneSeite ? 'Tiefe' : 'Höhe', ohneSeite ? '' : 'die Schräge hinauf', 0.7, 2.4, 0.05, 'm')}<p class="hint fehlt" data-fehlt hidden></p></div>`).join(''));
+  const ob = P.zT / P.k + (P.dach.typ === 'platte' ? P.dach.hoch : P.dach.hf) / P.k; $('hoeheHinweis').textContent = echt ? `Höchster Punkt ${fmt(ob)} m über dem Rasen. ${zuTief(H) ? 'Tiefer geht es nicht, ein Teil des Dachs reicht schon fast bis zum Boden.' : H.ur ? 'Wände und Dach sind höher oder niedriger als in den amtlichen Daten.' : `Die Höhe kommt aus den amtlichen Daten. Änderst du ${kl ? 'die Höhe der Wände' : 'Geschosse, Geschosshöhe oder Sockel'}, geht das Dach mit.`}` : `Traufe ${fmt(P.zT / P.k)} m, höchster Punkt ${fmt(ob)} m über dem Rasen.`;
+  // An der Traufe steht ein Nachbarhaus: kein Überstand, der Regler hätte keine Wirkung
+  const ohneRand = !echt && !!P.dach && D.ueber > 0 && P.dach.o === 0; $('rUeber').hidden = ohneRand; $('ueberHinweis').hidden = !ohneRand;
   // Fassade
   const eigen = !nb || !!q.fassade, F = q.fassade || p.fassade; $('wieHaus').hidden = !nb; $('fassadeWieHaus').checked = !eigen; $('fassadeEigen').hidden = !eigen;
-  const ohneOben = H.g === 1 && P.waende.filter((w) => w.haupt).every((w) => w.oben.every((q) => q[1] < 1)); for (const e of [$('matOben'), $('matObenT')]) e.hidden = ohneOben; $('matUntenT').textContent = ohneOben ? 'Wände' : 'Erdgeschoss'; $('matObenT').textContent = H.g > 1 ? 'Obergeschoss und Giebel' : 'Giebel';
+  const ohneOben = H.g === 1 && P.waende.filter((w) => w.haupt).every((w) => w.oben.every((q) => q[1] < 1)); for (const e of [$('matOben'), $('matObenT')]) e.hidden = ohneOben; $('hakenLaeden').hidden = F.unten === 'fachwerk' && (ohneOben || F.oben === 'fachwerk'); $('matUntenT').textContent = ohneOben ? 'Wände' : 'Erdgeschoss'; $('matObenT').textContent = H.g > 1 ? 'Obergeschoss und Giebel' : 'Giebel';
   zeigeSeite();
   const sum = { 3: echt ? (DT && (DT[0].neu || DT[0].guete > 0.7) ? `${DACHFORMEN[DT[0].form]}${DT.length > 1 ? `, ${DT.length} Teile` : ''}` : `${flaechen === 1 ? 'eine Fläche' : `${flaechen} Flächen`} wie in echt`) : `${DACHFORMEN[D.form]}${D.form === 'flach' ? '' : ` ${D.neigung}°`}`, 4: nb && !q.fassade ? 'wie dein Haus' : ohneOben || F.unten === F.oben ? FASSADEN[F.unten] : `${FASSADEN[F.unten]}, ${FASSADEN[F.oben]}` }; for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
   }
   // Anbauten und Balkone
   $('amHaus').hidden = kl;
   const etage = Object.fromEntries(Array.from({ length: H.g }, (_, i) => [i, i ? `${i}. Stock` : 'Erdgeschoss']));
-  liste('anbauten', `${q.anbauten.map((a) => a.art + a.dach).join()}|${H.g}`, () => q.anbauten.map((a, i) => `<div class="karte" data-liste="anbauten" data-i="${i}"><div class="titel"><b>${ANBAUTEN[a.art]}</b><button class="weg" aria-label="${ANBAUTEN[a.art]} entfernen">${WEG}</button></div>${wahlfeld(`anbauten.${i}.seite`, SEITEN)}${a.art === 'erker' && H.g > 1 ? wahlfeld(`anbauten.${i}.g`, etage) : ''}${regler(`anbauten.${i}.x`, 'Lage an der Wand', '', 0, 1, 0.01)}${regler(`anbauten.${i}.b`, 'Breite', 'entlang der Hauswand', 2, a.art === 'erker' ? 6 : 14, 0.1, 'm')}${a.art === 'erker' ? regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 0.7, 2.2, 0.05, 'm') : regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 1.8, 10, 0.1, 'm')}${a.art === 'quer' ? '' : regler(`anbauten.${i}.h`, 'Höhe der Wände', '', 2.2, a.art === 'erker' ? 4 : 8, 0.1, 'm')}${a.art === 'carport' || a.art === 'quer' ? '' : `<p class="sublabel">Dachform</p>${wahlfeld(`anbauten.${i}.dach`, ANBAUDACH, 'umbruch drei')}${a.dach === 'flach' ? '' : regler(`anbauten.${i}.neig`, 'Dachneigung', '', ANBAUNEIGUNG[a.dach][0], ANBAUNEIGUNG[a.dach][1], 1, '°')}<p class="hint" data-dachhinweis hidden></p>`}</div>`).join(''));
+  liste('anbauten', `${q.anbauten.map((a) => a.art + a.dach).join()}|${H.g}`, () => q.anbauten.map((a, i) => `<div class="karte" data-liste="anbauten" data-i="${i}"><div class="titel"><b>${ANBAUTEN[a.art]}</b><button class="weg" aria-label="${ANBAUTEN[a.art]} entfernen">${WEG}</button></div>${wahlfeld(`anbauten.${i}.seite`, SEITEN)}${a.art === 'erker' && H.g > 1 ? wahlfeld(`anbauten.${i}.g`, etage) : ''}${regler(`anbauten.${i}.x`, 'Lage an der Wand', '', 0, 1, 0.01)}${regler(`anbauten.${i}.b`, 'Breite', 'entlang der Hauswand', 2, a.art === 'erker' ? 6 : 14, 0.1, 'm')}${a.art === 'erker' ? regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 0.7, 2.2, 0.05, 'm') : regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 1.8, 10, 0.1, 'm')}${a.art === 'quer' ? '' : regler(`anbauten.${i}.h`, 'Höhe der Wände', '', 2.2, a.art === 'erker' ? 4 : 8, 0.1, 'm')}${a.art === 'carport' || a.art === 'quer' ? '' : `<p class="sublabel">Dachform</p>${wahlfeld(`anbauten.${i}.dach`, ANBAUDACH, 'umbruch drei')}${a.dach === 'flach' ? '' : regler(`anbauten.${i}.neig`, 'Dachneigung', '', ANBAUNEIGUNG[a.dach][0], ANBAUNEIGUNG[a.dach][1], 1, '°')}<p class="hint" data-dachhinweis hidden></p>`}<p class="hint fehlt" data-fehlt hidden></p></div>`).join(''));
   for (const h of $('anbauten').querySelectorAll('[data-dachhinweis]')) { // Unter der Dachkante des Hauses ist nicht immer Platz für das gewünschte Dach (siehe anbautenPlan)
     const i = +h.parentElement.dataset.i, a = q.anbauten[i], A = P.anbauten.find((x) => x.i === i), anders = !!A && A.form !== a.dach, flacher = !!A && !anders && a.dach !== 'flach' && A.neig < a.neig - 0.5; h.hidden = !anders && !flacher;
     h.textContent = anders ? `${DACHFORMEN[a.dach]} passt hier nicht unter die Dachkante deines Hauses. Gebaut wird: ${DACHFORMEN[A.form]}${A.form === 'flach' ? '' : `, ${A.neig}°`}.` : flacher ? `Gebaut mit ${A.neig}°, damit das Dach unter die Dachkante deines Hauses passt.` : '';
   }
   const geschoss = (g) => (g >= H.g ? 'Dach' : `${g}. Stock`), stock = Object.fromEntries(Array.from({ length: H.g }, (_, i) => [i + 1, geschoss(i + 1)]));
-  liste('balkone', q.balkone.length + '|' + H.g, () => q.balkone.map((b, i) => `<div class="karte" data-liste="balkone" data-i="${i}"><div class="titel"><b>Balkon</b><button class="weg" aria-label="Balkon entfernen">${WEG}</button></div>${wahlfeld(`balkone.${i}.seite`, SEITEN)}${H.g > 0 ? wahlfeld(`balkone.${i}.g`, stock) : ''}${regler(`balkone.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`balkone.${i}.b`, 'Breite', '', 1.4, 8, 0.1, 'm')}${regler(`balkone.${i}.t`, 'Tiefe', '', 0.8, 2.4, 0.1, 'm')}</div>`).join(''));
+  liste('balkone', q.balkone.length + '|' + H.g, () => q.balkone.map((b, i) => `<div class="karte" data-liste="balkone" data-i="${i}"><div class="titel"><b>Balkon</b><button class="weg" aria-label="Balkon entfernen">${WEG}</button></div>${wahlfeld(`balkone.${i}.seite`, SEITEN)}${H.g > 0 ? wahlfeld(`balkone.${i}.g`, stock) : ''}${regler(`balkone.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`balkone.${i}.b`, 'Breite', '', 1.4, 8, 0.1, 'm')}${regler(`balkone.${i}.t`, 'Tiefe', '', 0.8, 2.4, 0.1, 'm')}<p class="hint fehlt" data-fehlt hidden></p></div>`).join(''));
   for (const b of $('anbauNeu').children) b.hidden = echt && b.dataset.v === 'quer' ? true : b.dataset.v === 'balkon' ? q.balkone.length >= MAX_BALKONE : q.anbauten.length >= MAX_ANBAUTEN;
   // Freistehende Gebäude
   liste('neben', `${!!p.haus.echt}|${p.neben.map((n) => `${n.art}${n.an}${!!n.haus.echt}`).join()}`, () => p.neben.map((n, i) => `<div class="karte" data-liste="neben" data-i="${i}"><div class="titel"><b>${nebenName(i)}</b><button type="button" class="btn quiet small" data-bau="${i}" aria-pressed="false">Bearbeiten</button><button class="weg" aria-label="${nebenName(i)} entfernen">${WEG}</button></div>${n.art === 'haus' && !p.haus.echt && !n.haus.echt ? wahlfeld(`neben.${i}.an`, { '': 'Frei', l: 'Links dran', r: 'Rechts dran', ...(n.an === 'h' ? { h: 'Hinten dran' } : n.an === 'v' ? { v: 'Vorn dran' } : {}) }) : ''}${n.an ? '' : regler(`neben.${i}.w`, 'Drehung', '', -180, 180, 1, '°')}${n.art === 'carport' ? '' : '<p class="hint">Maße, Dachform und Fenster änderst du über „Bearbeiten“.</p>'}</div>`).join(''));
   for (const [i, el] of [...$('neben').children].entries()) { const an = S.nb === i, b = el.querySelector('[data-bau]'); el.classList.toggle('an', an); b.setAttribute('aria-pressed', an); b.textContent = an ? 'Wird bearbeitet' : 'Bearbeiten'; } for (const b of $('nebenNeu').children) b.hidden = p.neben.length >= MAX_NEBEN; zeichneGrundstueck();
   // Farben
-  zeigeFarben(); $('charge').placeholder = standardCharge(); $('massstab').textContent = `Maßstab etwa 1:${Math.round(1000 / S.plan.k / 5) * 5}. Die Grundplatte wird ${Math.round(S.plan.platte.x1 - S.plan.platte.x0)} × ${Math.round(S.plan.platte.y1 - S.plan.platte.y0)} mm groß.`;
+  zeigeFarben(); $('charge').placeholder = standardCharge(); if (!mo) $('massstab').textContent = `Maßstab etwa 1:${Math.round(1000 / S.plan.k / 5) * 5}. Die Grundplatte wird ${Math.round(S.plan.platte.x1 - S.plan.platte.x0)} × ${Math.round(S.plan.platte.y1 - S.plan.platte.y0)} mm groß.`;
   $('hangHinweis').textContent = S.plan.hang ? `${hangText(p.garten.hang, p.haus.l, p.haus.b)}. Auf der Talseite bekommt das Haus ein Untergeschoss mit Fenstern.` : 'Das Grundstück ist eben.';
-  werte();
-  const sum = { 1: '', 2: `${fmt(H.l)} × ${fmt(H.b)} m${kl ? '' : `, ${H.g === 1 ? '1 Geschoss' : `${H.g} Geschosse`}`}`, 5: [...q.anbauten.map((a) => ANBAUTEN[a.art]), ...q.balkone.map(() => 'Balkon'), ...(nb ? [] : p.neben.map((n) => NEBEN[n.art]))].join(', ') || 'keine', 6: [S.plan.hang ? 'am Hang' : '', p.text.vorn || (p.text.nummer ? `Nr. ${p.text.nummer}` : '')].filter(Boolean).join(', '), 7: `${S.plan.groesse} mm` };
+  $('hoeheZurueck').hidden = !H.ur; zeigeGruende(q, P); werte();
+  const sum = { 1: mo ? `Modellbau 1:${fmt(p.modell.massstab, p.modell.massstab % 1 ? 1 : 0)}` : 'Lichthaus', 2: `${fmt(H.l)} × ${fmt(H.b)} m${kl ? '' : `, ${H.g === 1 ? '1 Geschoss' : `${H.g} Geschosse`}`}`, 5: [...q.anbauten.map((a) => ANBAUTEN[a.art]), ...q.balkone.map(() => 'Balkon'), ...(nb ? [] : p.neben.map((n) => NEBEN[n.art]))].join(', ') || 'keine', 6: [...(mo ? [p.modell.platte ? 'mit Grundplatte' : 'ohne Grundplatte'] : []), S.plan.hang ? 'am Hang' : '', mo && !p.modell.platte ? '' : p.text.vorn || (p.text.nummer && !mo ? `Nr. ${p.text.nummer}` : '')].filter(Boolean).join(', '), 7: mo ? `Schichten ${fmt(+p.druck.schicht, 2)} mm` : `${S.plan.groesse} mm` };
   for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
   $('btnZurueck').disabled = !S.alt.length;
   if (S.sicht === 'fassade') zeichneFassade();
+}
+
+/**
+ * Was eingestellt ist, aber nicht aufs Modell passt, sagt es direkt an seinem Regler: „Dafür ist das Dach zu flach“. Die Gründe
+ * stehen im Bauplan. Im Ergebnis unten stehen sie noch einmal zusammen.
+ */
+function zeigeGruende(q, P) {
+  const p = S.p, L = (P.hinweise || []).map((h) => h.text), alle = S.plan.hinweise.map((h) => h.text), such = (T, r) => T.find((t) => r.test(t)) || '', kurz = (t) => { const s = t.replace(/^[^:]{3,48}: /, ''); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
+  const karten = (id, name, da) => { for (const e of $(id).children) { const i = +e.dataset.i, x = q[id][i], n = name(x), f = e.querySelector('[data-fehlt]'), da1 = !x || da(x, i), t = kurz(L.find((q) => q.startsWith(`${n}:`)) || (id === 'gauben' && such(L, /^Gauben/)) || ''); f.hidden = da1 && !t; f.textContent = da1 ? t : `Fehlt im Modell. ${t || 'Dort ist kein Platz.'}`; } }, wo = (s) => SEITEN[s].toLowerCase();
+  if (P.dach) {
+    karten('gauben', (g) => `${GAUBEN[g.art]} ${wo(g.seite)}`, (g, i) => P.gauben.some((x) => x.i === i)); karten('dachfenster', (f) => (P.dach.typ === 'platte' ? 'Dachfenster' : `Dachfenster ${wo(f.seite)}`), (f, i) => P.dachfenster.some((x) => x.i === i));
+    karten('anbauten', (a) => `${a.art === 'quer' ? 'Querbau' : ANBAUTEN[a.art]} ${wo(a.seite)}`, (a, i) => P.anbauten.concat(P.carports).some((x) => x.i === i)); karten('balkone', (b) => `Balkon ${wo(b.seite)}`, (b, i) => P.balkone.some((x) => x.i === i));
+    for (const e of $('anbauten').children) { const A = P.anbauten.find((x) => x.i === +e.dataset.i), a = q.anbauten[+e.dataset.i], f = e.querySelector('[data-fehlt]'); if (A && f.hidden && A.form !== 'quer' && !A.stock && !P.hang && A.z / P.k < a.h - 0.06) { f.hidden = false; f.textContent = `Gebaut mit ${fmt(A.z / P.k)} m hohen Wänden, damit das Dach unter die Dachkante deines Hauses passt.`; } }
+    const { minB, minH } = fensterart(p); for (const e of $('dachfenster').children) for (const [k, m, mm] of [['b', 0.5, minB], ['h', 0.7, minH]]) { const r = e.querySelector(`[data-k$=".${k}"] input[type=range]`); r.min = Math.min(2, Math.max(m, Math.ceil((mm / P.k) * 20 - 1e-6) / 20)); }
+  }
+  const gross = [S.plan, ...S.plan.neben].some((B) => B.waende.some((w) => w.oeffnungen.some((o) => !['tuer', 'tor', 'rund'].includes(o.a) && o.h > 9 && o.b > 8))), zuKlein = 'In dieser Größe sind die Fenster dafür zu klein. Mach das Haus in Schritt 7 größer.';
+  const G = {
+    vordach: P.dach && q.vordach !== 'kein' && !P.vordaecher.length ? kurz(such(L, /Vordach/)) || 'Neben der Haustür ist dafür kein Platz.' : '',
+    terrasse: p.garten.terrasse && !S.plan.waende.some((w) => w.haupt && w.oeffnungen.some((o) => o.a === 'terrasse' && o.g <= 0)) ? 'Die Terrasse beginnt an einer Terrassentür im Erdgeschoss. Hinten ist dafür kein Platz, du kannst in Schritt 4 selbst eine setzen.' : '',
+    auto: p.garten.auto !== 'kein' && !S.plan.wagen ? 'Dafür fehlt eine freie Einfahrt vor einem Garagentor oder ein Carport.' : '', groesse: alle.filter((t) => /^(Mit .* passt das Haus nur|Das Haus ist so hoch|Das Haus wird .* damit das Teelicht)/.test(t)).join(' '),
+    licht: p.licht.teelicht ? such(alle, /Teelichtplatz|Für ein Teelicht/) : '', kabel: p.licht.kabel ? such(alle, /Kabelausgang/) : '', figuren: p.licht.gardinen && !gross ? zuKlein : '', weihnacht: p.winter.fenster && !gross ? zuKlein : '', zugross: S.plan.zuGross ? such(alle, /So große Teile druckt der P1S nicht/) : '',
+  }; for (const e of document.querySelectorAll('[data-grund]')) { const t = G[e.dataset.grund]; e.textContent = t; e.hidden = !t; }
 }
 
 /** Schritt 3 bei einem Haus aus der Adresssuche: einen Dachteil antippen und ihm eine andere Form geben. Liefert die Dachteile. */
@@ -184,14 +222,41 @@ function zeigeDachwahl(q, echt) {
   return L;
 }
 
-function zeigeFarben() {
-  const p = S.p, da = ['dach', 'platte', p.winter.schnee ? 'schnee' : 'garten', ...([p, ...p.neben].some((q) => q.balkone.length) ? ['balkon'] : []), ...(p.neben.some((n) => n.art === 'carport') || [p, ...p.neben].some((q) => q.anbauten.some((a) => a.art === 'carport')) ? ['carport'] : []), ...(['zaun', 'mauer'].includes(p.garten.grenze) ? ['grenze'] : []), ...(p.garten.auto !== 'kein' ? ['auto'] : [])], fach = (k) => (k === 'grenze' ? GRENZE[p.garten.grenze] : FACH[k]), f = (k) => (p.farben[k] === 'haus' ? { ...HAUSFARBE, label: 'Wie die Wände' } : p.farben[k] === 'dach' ? { ...farbeVon(p.farben.dach), label: 'Wie das Dach' } : farbeVon(p.farben[k]));
-  if (!da.includes(S.farbe)) S.farbe = null;
-  $('faecher').innerHTML = da.map((k) => { const c = f(k); return `<button class="fach" data-k="${k}" aria-expanded="${S.farbe === k}"><i style="--c:${c.color}"></i>${fach(k)}</button>`; }).join('');
-  const Q = $('palette'); Q.hidden = !S.farbe; if (!S.farbe) return; const jetzt = p.farben[S.farbe], extra = ['balkon', 'carport', 'grenze', 'auto'].includes(S.farbe) ? [['haus', HAUSFARBE.color, 'Wie Wände'], ['dach', farbeVon(p.farben.dach).color, 'Wie Dach']] : [];
-  Q.innerHTML = [...extra, ...PALETTE.map((c) => [c.id, c.color, c.label])].map(([id, c, l]) => `<button data-id="${id}" aria-pressed="${id === jetzt}"><i style="--c:${c}"></i>${esc(l)}</button>`).join('') + `<label><i></i>Andere<input type="color" value="${f(S.farbe).color.toLowerCase()}"></label>`;
-  Q.querySelector('input').addEventListener('change', (e) => { const k = S.farbe; S.farbe = null; aendere(() => { p.farben[k] = e.target.value; S.p.farben[k] = e.target.value; }); });
+/**
+ * Farbfelder, die gerade etwas bewirken: Schlüssel in den Angaben → { name, farbe (was man sieht), jetzt (was gewählt ist), extra
+ * (besondere Werte mit Farbe und Name), wo (Schritt 4: wand, Schritt 7: druck) }.
+ */
+function farbfelder() {
+  const p = S.p, mo = modellbau(), platte = !mo || p.modell.platte, B = [p, ...p.neben], plaene = [S.plan, ...S.plan.neben], dachF = farbeVon(p.farben.dach), wandF = mo ? farbeVon(wandfarben(p).oben) : HAUSFARBE, L = {};
+  const extra = [['haus', wandF.color, 'Wie Wände'], ['dach', dachF.color, 'Wie Dach']], dazu = (k, name, mit = []) => { const jetzt = p.farben[k]; L[`farben.${k}`] = { name, jetzt, farbe: jetzt === 'haus' ? wandF : jetzt === 'dach' ? dachF : farbeVon(jetzt), extra: mit, wo: 'druck' }; };
+  dazu('dach', FACH.dach);
+  if (mo) {
+    const oeffnung = (a) => plaene.some((q) => q.waende.some((w) => w.oeffnungen.some((o) => o.a === a))), fassaden = B.map((q) => q.fassade || p.fassade), F = p.modell.farben, rahmen = ['rahmen', farbeVon(F.rahmen).color, 'Wie Rahmen'];
+    const da = { sockel: plaene.some((q) => q.zF && q.zF[0] > 1.3), rahmen: true, glas: true, tuer: oeffnung('tuer'), tor: oeffnung('tor'), laden: fassaden.some((f) => f.laeden), balken: fassaden.some((f) => [f.unten, f.oben].includes('fachwerk')), dachfenster: plaene.some((q) => q.dachfenster.length > 0) };
+    const mit = { sockel: [['wand', farbeVon(wandfarben(p).unten).color, 'Wie Wände']], glas: [['klar', KLAR.color, 'Transparent'], ['offen', '#ffffff', 'Ohne, für Folie']], tuer: [rahmen], tor: [rahmen], dachfenster: [rahmen] };
+    for (const [k, name] of Object.entries(MODELLFACH)) if (da[k]) L[`modell.farben.${k}`] = { name, jetzt: F[k], farbe: k === 'sockel' ? farbeVon(wandfarben(p).sockel) : F[k] === 'offen' ? { color: '#ffffff' } : farbeVon(modellfarbe(p, k)), extra: mit[k] || [], wo: 'druck' };
+  }
+  if (platte) { dazu('platte', FACH.platte); if (!p.winter.schnee) dazu('garten', FACH.garten); } if (p.winter.schnee) dazu('schnee', FACH.schnee);
+  if (B.some((q) => q.balkone.length)) dazu('balkon', FACH.balkon, extra); if (p.neben.some((n) => n.art === 'carport') || B.some((q) => q.anbauten.some((a) => a.art === 'carport'))) dazu('carport', FACH.carport, extra);
+  if (platte && ['zaun', 'mauer'].includes(p.garten.grenze)) dazu('grenze', GRENZE[p.garten.grenze], extra); if (platte && p.garten.auto !== 'kein') dazu('auto', FACH.auto, extra);
+  if (mo && plan().dach) { // Wände: je Gebäude eigene Farben
+    const F = bau().fassade || p.fassade, { modell } = p, W = wandfarben({ fassade: F, modell }), eins = $('matOben').hidden, feld = (k, name, farbe) => { L[`fassade.${k}`] = { name, jetzt: F[k] || '', farbe: farbeVon(farbe), extra: [['', farbeVon(wandfarben({ fassade: { ...F, [k]: '' }, modell })[k === 'farbe' ? 'unten' : 'oben']).color, 'Passend']], wo: 'wand' }; };
+    feld('farbe', eins ? 'Wände' : $('matUntenT').textContent, W.unten); if (!eins) feld('farbeOben', bau().haus.g > 1 ? 'Oben' : 'Giebel', W.oben);
+  }
+  return L;
 }
+function zeigeFarben() {
+  const F = farbfelder(), offen = F[S.farbe] || null; if (!offen) S.farbe = null;
+  for (const [felder, palette, wo] of [['faecher', 'palette', 'druck'], ['wandfaecher', 'wandpalette', 'wand']]) {
+    $(felder).innerHTML = Object.entries(F).filter(([, f]) => f.wo === wo).map(([k, f]) => `<button class="fach" data-k="${k.replace('farben.', '').replace(/^fassade\./, '')}" data-farbe="${k}" aria-expanded="${S.farbe === k}"><i style="--c:${f.farbe.color}"></i>${f.name}</button>`).join('');
+    const Q = $(palette); Q.hidden = !offen || offen.wo !== wo; if (Q.hidden) { Q.innerHTML = ''; continue; }
+    Q.innerHTML = [...offen.extra, ...PALETTE.map((c) => [c.id, c.color, c.label])].map(([id, c, l]) => `<button data-id="${id}" aria-pressed="${id === offen.jetzt}"><i style="--c:${c}"></i>${esc(l)}</button>`).join('') + `<label><i></i>Andere<input type="color" value="${offen.farbe.color.toLowerCase()}"></label>`;
+    Q.querySelector('input').addEventListener('change', (e) => faerbe(e.target.value));
+  }
+  if (modellbau()) $('farbHinweis').textContent = `${S.p.modell.farben.glas === 'offen' ? 'Die Rahmen bleiben offen, dahinter klebst du klare Folie. ' : ''}Die Farben der Wände stellst du in Schritt 4 ein, für jedes Gebäude einzeln.`;
+}
+/** Dem offenen Farbfeld eine Farbe geben und es schließen. */
+const faerbe = (wert) => { const k = S.farbe; S.farbe = null; aendere(() => setze(k, wert)); };
 
 // ---------------------------------------------------------------------------
 // Fenster und Türen einer Seite
@@ -204,14 +269,20 @@ function zeigeSeite() {
   const arten = Object.fromEntries(Object.entries(OEFFNUNGEN).map(([k, v]) => [k, v.label])), boden = o && ['tuer', 'tor', 'terrasse'].includes(o.a), echt = !!P.echt, neb = nb ? GEGENUEBER[q.an] === s : !echt && S.p.neben.some((n) => n.an === s), brand = !echt && q.haus.brand.includes(s), dicht = (neb || brand) && P.waende.some((w) => w.id === s && w.brand), schl = `${S.nb}|${!!q.seiten}|${s}|${echt}|${neb}|${brand}|${dicht}|${e.auto}|${e.tuer == null}|${S.wahl}|${o ? o.a : ''}|${e.auto ? '' : e.liste.length}`;
   liste('seitenfeld', schl, () => (neb || echt ? '' : `<label class="haken"><input type="checkbox" id="mitNachbar" ${brand ? 'checked' : ''}> Nachbarhaus Wand an Wand <small>glatte Wand ohne Fenster</small></label>`) + (neb && !dicht ? `<p class="hint">Hier steht ${nb ? 'dein Haus' : 'das Nachbarhaus aus Schritt 5'}. Fenster gibt es darüber und daneben.</p>` : '') + (dicht ? `<p class="hint">${neb ? (nb ? 'Hier steht dein Haus. ' : 'Hier steht das Nachbarhaus aus Schritt 5. ') : ''}An dieser Wand gibt es keine Fenster.</p>` : (o ? `<div class="karte"><div class="titel"><b>${arten[o.a]}</b><button class="btn quiet small" id="oKopie">Kopie</button><button class="weg" id="oWeg" aria-label="Löschen">${WEG}</button></div>
       <div class="seg umbruch" id="oArt">${knoepfe(arten)}</div><div id="oMasse"></div></div>` : '')
-    + (e.auto ? `${zahl(`seiten.${s}.n`, 'Fenster je Geschoss', '', 0, 8)}<label class="haken"><input type="checkbox" id="mitTuer" ${e.tuer == null ? '' : 'checked'}> Haustür auf dieser Seite</label>${e.tuer == null ? '' : regler(`seiten.${s}.tuer`, 'Haustür links – rechts', '', 0.05, 0.95, 0.01)}` : `<div class="knopfreihe" id="oNeu">${Object.entries(arten).map(([k, t]) => `<button class="btn quiet small" data-v="${k}">+ ${t}</button>`).join('')}</div>${q.seiten ? '<button class="btn quiet small" id="oAuto">Wieder selbst verteilen lassen</button>' : ''}`)
+    + (e.auto ? `${zahl(`seiten.${s}.n`, 'Fenster je Geschoss', '', 0, 8)}<label class="haken"><input type="checkbox" id="mitTuer" ${e.tuer == null ? '' : 'checked'}> Haustür auf dieser Seite</label>${e.tuer == null ? '' : `${regler(`seiten.${s}.tuer`, 'Haustür links – rechts', '', 0.05, 0.95, 0.01)}<p class="hint fehlt" data-tuer hidden></p>`}` : `<div class="knopfreihe" id="oNeu">${Object.entries(arten).map(([k, t]) => `<button class="btn quiet small" data-v="${k}">+ ${t}</button>`).join('')}</div>${q.seiten ? '<button class="btn quiet small" id="oAuto">Wieder selbst verteilen lassen</button>' : ''}`)
     + `<p class="hint">${e.auto ? 'Tippe in der Fassade auf ein Fenster, um es zu verschieben, zu ändern oder zu löschen.' : 'Fenster in der Fassade antippen und ziehen.'}</p>`));
+  const ft = $('seitenfeld').querySelector('[data-tuer]'); if (ft) { const da = P.waende.some((w) => w.haupt && w.seite === s && w.oeffnungen.some((q) => q.a === 'tuer')); ft.hidden = da; ft.textContent = da ? '' : 'Eine Haustür passt an diese Seite nicht, die Dachkante ist zu niedrig oder ein Anbau steht davor.'; }
   if (o && !dicht) {
     const M = $('oMasse'), zeile = (k, t, min, max, st) => `<div class="regler" data-o="${k}" data-n="2"><div class="kopfz"><span>${t}</span><label class="wert"><input type="text" inputmode="decimal" autocomplete="off" aria-label="${t}"><em>m</em></label></div><input type="range" min="${min}" max="${max}" step="${st}" aria-label="${t}"></div>`, m = o.a + S.wahl + s;
     if (M.dataset.m !== m) { M.dataset.m = m; M.innerHTML = zeile('b', 'Breite', 0.5, 6, 0.05) + (o.a === 'rund' ? '' : zeile('h', 'Höhe', 0.5, 3, 0.05)) + (boden ? '' : zeile('br', 'Brüstung über dem Fußboden', 0, 2.2, 0.05)); }
     for (const q of M.querySelectorAll('.regler')) { const v = o[q.dataset.o], [t, r] = [q.querySelector('input[type=text]'), q.querySelector('input[type=range]')]; if (document.activeElement !== t) t.value = fmt(v, 2); if (+r.value !== v) r.value = v; }
     for (const b of $('oArt').children) b.setAttribute('aria-pressed', b.dataset.v === o.a);
   }
+}
+/** Fenster je Geschoss: Verteilt sich die Zahl auf mehrere Wände, ändert nicht jeder Schritt etwas. Dann gleich zum nächsten, der etwas ändert. */
+function mehrFenster(k, d, min, max) {
+  const s = k.split('.')[1], bild = () => plan().waende.filter((w) => w.haupt && w.seite === s).map((w) => w.oeffnungen.map((o) => `${o.a}${o.g}${o.u.toFixed(1)}`).join()).join('|'), vorher = bild(), v0 = hole(k); let v = v0; aendere(() => { do { v += d; setze(k, v); S.p = normalize(S.p); S.plan = bauplan(S.p); } while (bild() === vorher && v + d >= min && v + d <= max); if (bild() === vorher) setze(k, v = v0); });
+  if (v === v0) melde(d > 0 ? 'Mehr Fenster passen auf diese Seite nicht.' : 'Weniger geht hier nicht.', true);
 }
 /** Freie Stelle für eine neue Öffnung an einem Haus mit echtem Grundriss: die Wände dieser Seite der Reihe nach, von der Mitte nach außen. */
 function freieStelle(a) {
@@ -249,7 +320,7 @@ function verdrahteFassade() {
     // die vorderste Wand unter dem Finger, sonst bleibt es bei der bisherigen
     const N = S.bild.waende.find((q) => { const u1 = (X - q.X0) / q.c; return u1 > 3 && u1 < q.w.len - 3 && V < P.zT + wandhoehe(q.w.oben, u1) - 1 && !(q.w.zu || []).some(([a, c, y0, y1]) => u1 > a && u1 < c && V > y0 && V < y1); }) || z.L, { w } = N; let u = (X - N.X0) / N.c; const rast = [], andere = w.oeffnungen.filter((q) => q !== o);
     for (const q of [...andere.map((a) => a.u), w.len / 2]) if (Math.abs(q - u) < 5 / k + 0.6) { u = q; rast.push(['u', N.X0 + N.c * q]); break; }
-    u = Math.min(Math.max(u, o.b / 2 + 3.6), w.len - o.b / 2 - 3.6);
+    const ecke = o.a === 'tor' ? Math.min(P.eng.tor, P.eng.ecke) : P.eng.ecke; u = Math.min(Math.max(u, o.b / 2 + ecke), w.len - o.b / 2 - ecke);
     const v0 = o.v0 - (e.clientY - z.y) / k, steht = ['tuer', 'tor', 'terrasse'].includes(o.a); const boden = (i) => (H.sh + i * H.gh) * M; let g = 0; for (let i = 1; i <= G; i++) if (v0 >= boden(i) - 0.35 * H.gh * M) g = i; if (P.hang && (steht ? v0 < boden(-1) + 0.5 * H.gh * M : v0 + o.h < boden(0) - 0.4)) g = -1; // Untergeschoss auf der Talseite
     let br = steht ? 0 : Math.max(0, (v0 - boden(g)) / M); const gl = andere.find((q) => q.g === g && !['tuer', 'tor', 'terrasse'].includes(q.a) && Math.abs(q.br - br) < 0.14); if (!steht && gl) { br = gl.br; rast.push(['v', boden(g) + br * M]); } br = Math.round(br * 20) / 20;
     return { X: N.X0 + N.c * u, lage: lageAuf(w, u, { g, br }), v0: boden(g) + br * M, rast };
@@ -292,7 +363,7 @@ function verdrahteGrundstueck() {
 function andereArt(i, art) {
   if (S.p.neben[i].art === art) return; S.wahl = null; aendere(() => {
     const n = S.p.neben[i], H = n.haus, klein = art !== 'haus', war = n.art !== 'haus', hoch = klein ? (war ? H.gh : H.sh + H.g * H.gh + H.ks) : H.gh;
-    S.p.neben[i] = { ...n, art, haus: { ...H, gh: klein ? Math.min(hoch, 4) : Math.max(2.5, hoch) }, seiten: undefined, schornstein: { ...n.schornstein, an: !klein && n.schornstein.an } };
+    S.p.neben[i] = { ...n, art, haus: ((gh) => ({ ...H, gh, ...(klein ? { g: 1, sh: 0, ks: 0 } : {}), ...(H.ur ? { ur: { g: 1, gh: gh - (H.sh + H.g * H.gh - H.ur.sh - H.ur.g * H.ur.gh), sh: 0 } } : {}) }))(klein ? Math.min(hoch, 4) : Math.max(2.5, hoch)), seiten: undefined, schornstein: { ...n.schornstein, an: !klein && n.schornstein.an } };
   });
 }
 /** Zwischen „Wie in echt“ und „Vereinfacht“ wechseln. Häuser, die man von Hand Wand an Wand gestellt hat, haben noch keine eigene Lage und bekommen vorher die aus dem Modell. */
@@ -314,7 +385,7 @@ function sende(msg, transfer = []) {
   return new Promise((ok, nein) => {
     const id = ++S.lauf, w = S.worker; let uhr = 0; const ende = () => { clearTimeout(uhr); w.removeEventListener('message', h); };
     const h = (ev) => { const m = ev.data; if (m.id !== id) return; ende(); if (m.type === 'error') nein(new Error(m.message)); else ok(m); };
-    uhr = setTimeout(() => { ende(); w.terminate(); neuerWorker(); nein(Object.assign(new Error('Die Berechnung dauert zu lange.'), { haengt: true })); }, S.frist || (S.erg ? 75000 : 240000)); // beim ersten Mal laden Geometriekern und Schriften mit
+    uhr = setTimeout(() => { ende(); w.terminate(); neuerWorker(); nein(Object.assign(new Error('Die Berechnung dauert zu lange.'), { haengt: true })); }, S.frist || (S.erg && msg.type === 'build' ? 75000 : 240000)); // beim ersten Mal laden Geometriekern und Schriften mit, Dateien rechnen länger als die Vorschau
     w.addEventListener('message', h); w.postMessage({ ...msg, id }, transfer);
   });
 }
@@ -331,10 +402,12 @@ const titel = () => S.p.text.vorn.trim() || 'Mein Haus';
 
 function zeigeErgebnis() {
   const e = S.erg, rw = e.rw, P = e.platte;
-  const zeilen = [['Haus', `${fmt(e.mass[0], 0)} × ${fmt(e.mass[1], 0)} mm, ${fmt(e.mass[2], 0)} mm hoch`], ['Mit Garten', `${fmt(P.x1 - P.x0, 0)} × ${fmt(P.y1 - P.y0, 0)} mm, Maßstab etwa 1:${Math.round(e.massstab)}`], ...(e.lichtHoehe ? [['Licht', `${['', 'ein LED-Teelicht', 'zwei LED-Teelichter', 'drei LED-Teelichter', 'vier LED-Teelichter', 'fünf LED-Teelichter'][e.kerzen.length] || `${e.kerzen.length} LED-Teelichter`} bis Ø 40 mm, im Haus höchstens ${Math.floor(e.lichtHoehe - 1)} mm hoch${e.dunkel.length ? `. Ohne Licht: ${e.dunkel.join(', ')}` : ''}`]] : []), ['Druckplatten', rw.platten.map((q) => `${q.name} (${hm(q.zeit)}, ${q.g} g)`).join(', ')], ['Farbwechsel', rw.wechsel === 1 ? 'einer, bei der Grundplatte' : `${rw.wechsel}, je einer bei ${rw.wechselBei.slice(0, -1).join(', ')} und ${rw.wechselBei[rw.wechselBei.length - 1]}`], ['Zusammen', `etwa ${hm(rw.zeit)} und ${rw.g} g`]];
+  const mo = e.modell, garten = `${fmt(P.x1 - P.x0, 0)} × ${fmt(P.y1 - P.y0, 0)} mm`;
+  const zeilen = [...(mo ? [['Maßstab', massstabText(S.p)]] : []), ['Haus', `${fmt(e.mass[0], 0)} × ${fmt(e.mass[1], 0)} mm, ${fmt(e.mass[2], 0)} mm hoch`], ...(mo ? (S.p.modell.platte ? [['Grundplatte', garten]] : []) : [['Mit Garten', `${garten}, Maßstab etwa 1:${Math.round(e.massstab)}`]]), ...(e.lichtHoehe ? [['Licht', `${['', 'ein LED-Teelicht', 'zwei LED-Teelichter', 'drei LED-Teelichter', 'vier LED-Teelichter', 'fünf LED-Teelichter'][e.kerzen.length] || `${e.kerzen.length} LED-Teelichter`} bis Ø 40 mm, im Haus höchstens ${Math.floor(e.lichtHoehe - 1)} mm hoch${e.dunkel.length ? `. Ohne Licht: ${e.dunkel.join(', ')}` : ''}`]] : []), ['Druckplatten', rw.platten.map((q) => `${q.name} (${hm(q.zeit)}, ${q.g} g)`).join(', ')], ['Farbwechsel', mo ? rw.wechselBei.map(([n, z]) => `${z}× ${n}`).join(', ') || 'keiner' : rw.wechsel === 1 ? 'einer, bei der Grundplatte' : `${rw.wechsel}, je einer bei ${rw.wechselBei.slice(0, -1).map((q) => q[0]).join(', ')} und ${rw.wechselBei[rw.wechselBei.length - 1][0]}`], ['Zusammen', `etwa ${hm(rw.zeit)} und ${rw.g} g`]];
   $('stats').innerHTML = zeilen.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
-  const w = [...e.hinweise.map((h) => h.text), ...e.probleme.map((x) => 'Prüfung: ' + x)]; $('warns').innerHTML = w.map((x) => `<li>${esc(x)}</li>`).join('');
-  $('bau').innerHTML = e.zusammenbau.map((x) => `<li>${esc(x)}</li>`).join(''); $('ergebnis').hidden = false; $('btnLaden').disabled = false;
+  const w = [...e.hinweise.map((h) => h.text), ...e.probleme.filter((x) => !(S.plan.zuGross && /Druckbett|gesperrten Ecke|Reinigungslinie|Druckraum/.test(x))).map((x) => 'Prüfung: ' + x)]; $('warns').innerHTML = w.map((x) => `<li>${esc(x)}</li>`).join('');
+  $('bau').innerHTML = e.zusammenbau.map((x) => `<li>${esc(x)}</li>`).join(''); $('dlBild').textContent = mo ? 'Bild (.png)' : 'Bild bei Licht (.png)';
+  $('einsaetze').hidden = !e.einsaetze.length; $('einsatzliste').innerHTML = e.einsaetze.map((q) => `<dt>${q.zahl}× ${esc(q.name)}</dt><dd>${fmt(q.b)} × ${fmt(q.h)} mm, ${esc(q.orte)}</dd>`).join(''); $('ergebnis').hidden = false; $('btnLaden').disabled = false;
   $('fussTitel').textContent = titel(); $('fussText').textContent = `etwa ${hm(rw.zeit)}, ${rw.g} g`;
   $('legende').innerHTML = e.filamente.map((c) => `<span><i class="spule" style="--c:${c.color}"></i>${esc(c.label)}</span>`).join('');
 }
@@ -352,13 +425,14 @@ function offen(auf) { S.offen = auf; $('btnOffen').setAttribute('aria-pressed', 
 // ---------------------------------------------------------------------------
 function lade(bytes, datei, typ) { const url = URL.createObjectURL(new Blob([bytes], { type: typ })), a = document.createElement('a'); a.href = url; a.download = datei; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); }
 async function datei(art) {
-  if (!S.erg) return; $('busyText').textContent = 'Datei wird geschrieben …'; $('busy').hidden = false;
+  if (!S.erg) return; const mo = modellbau(), zu = S.plan.zuGross, hell = mo && !S.licht; if (art === '3mf' && zu) { melde(`Im Maßstab 1:${fmt(S.p.modell.massstab, S.p.modell.massstab % 1 ? 1 : 0)} passt dein Haus nicht auf das Druckbett. Ab 1:${zu.ab} geht es, in Schritt 1 stellst du das um. Die STL-Teile kannst du trotzdem laden.`, true); return; }
+  $('busyText').textContent = 'Datei wird geschrieben …'; $('busy').hidden = false;
   try {
     const n = S.erg.datei;
     if (art === '3mf' || art === 'png') {
       const v = S.sicht; if (v !== 'haus') sicht('haus');
-      const gross = await S.buehne.bild(art === 'png' ? 1600 : 512, { licht: true, halten: art === 'png' }), kleinB = art === 'png' ? null : await S.buehne.bild(128, { licht: true }); if (v !== 'haus') sicht(v);
-      if (art === 'png') { lade(gross, `${n}_beleuchtet.png`, 'image/png'); return; }
+      const gross = await S.buehne.bild(art === 'png' ? 1600 : 512, { licht: art === 'png' ? !hell : !mo, halten: art === 'png' }), kleinB = art === 'png' ? null : await S.buehne.bild(128, { licht: !mo }); if (v !== 'haus') sicht(v);
+      if (art === 'png') { lade(gross, `${n}${hell ? '' : '_beleuchtet'}.png`, 'image/png'); return; }
       lade((await sende({ type: 'export3mf', params: S.p, thumbs: [gross, kleinB] })).bytes, n + '.3mf', 'model/3mf'); melde('Projektdatei geladen. In Bambu Studio mit „Projekt öffnen“ laden.');
     } else if (art === 'stl') lade((await sende({ type: 'exportStl', params: S.p })).bytes, n + '_STL.zip', 'application/zip');
     else lade(new TextEncoder().encode((await sende({ type: 'report', params: S.p })).text), n + '_Pruefbericht.txt', 'text/plain');
@@ -382,7 +456,8 @@ function verdrahte() {
   L.addEventListener('click', (e) => {
     const dt = e.target.closest('[data-teil]'); if (dt) { S.teil = dt.dataset.teil; S.gruppe = null; zeigeAlles(); return; }
     const b = e.target.closest('button'); if (!b) return; if (b.closest('#teilform')) { aendere(() => dachAendern((H) => andereDachform(H, S.teil, b.dataset.v || null))); return; }
-    const z = b.closest('.zahlzeile'); if (z && b.dataset.d) { const k = z.dataset.z; aendere(() => setze(k, hole(k) + +b.dataset.d)); return; }
+    const z = b.closest('.zahlzeile'); if (z && b.dataset.d) { const k = z.dataset.z; if (/^seiten\..\.n$/.test(k)) mehrFenster(k, +b.dataset.d, +z.dataset.min, +z.dataset.max); else aendere(() => setze(k, hole(k) + +b.dataset.d)); return; }
+    if (b.id === 'hoeheZurueck') { const { ur } = bau().haus; if (ur) aendere(() => hoehen(ur)); return; }
     const gb = b.dataset.bau; if (gb != null) { const i = +gb < 0 ? null : +gb; waehleBau(i); if (b.closest('#neben')) oeffne('st2'); return; }
     const w = b.closest('[data-wahl]'); if (w && b.dataset.v != null) { const k = w.dataset.wahl, alt = hole(k); if (/^neben\.\d+\.art$/.test(k)) { andereArt(+k.split('.')[1], b.dataset.v); return; } aendere(() => { setze(k, typeof alt === 'number' ? +b.dataset.v : b.dataset.v); if (k === 'dach.form') delete bau().dach.neigung; if (/^anbauten\.\d+\.dach$/.test(k)) delete bau().anbauten[+k.split('.')[1]].neig; if (/^neben\.\d+\.an$/.test(k)) { const n = hole(k.slice(0, -3)); if (n.an) Object.assign(n, { x: 0, y: 0, w: 0 }); else { festhalten(); n.x += Math.sign(n.x) * 2; } } }); return; } // Wand an Wand: bündig mit dem Haus; wieder frei: ein Stück daneben
     if (b.id === 'kasten') { aendere(() => { delete bau().haus.echt; }); return; }
@@ -392,7 +467,7 @@ function verdrahte() {
   $('seite').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; S.seite = b.dataset.v; S.wahl = null; zeigeSeite(); werte($('seitenfeld')); if (S.sicht !== 'fassade') sicht('fassade'); else zeichneFassade(); });
   $('vorlagen').addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (!b) return; S.wahl = null; if (S.sicht !== 'haus') sicht('haus');
     if (S.nb != null && bau().art === 'haus') { const { haus, dach, gauben, dachfenster, schornstein, fassade, seiten, anbauten, balkone, vordach } = ausVorlage(b.dataset.v); aendere(() => { S.p.neben[S.nb] = { ...bau(), haus, dach, gauben, dachfenster, schornstein, fassade, seiten, anbauten, balkone, vordach, fassung: undefined }; }, { sofort: true }); return; } // ein Nachbarhaus ist gewählt: Der Typ gilt nur ihm
-    S.nb = null; const q = S.p; aendere(() => { S.p = ausVorlage(b.dataset.v, { text: q.text, hersteller: q.hersteller, charge: q.charge, druck: q.druck, licht: q.licht }); }, { sofort: true }); });
+    S.nb = null; const q = S.p; aendere(() => { S.p = ausVorlage(b.dataset.v, { text: q.text, hersteller: q.hersteller, charge: q.charge, druck: q.druck, licht: q.licht, modus: q.modus, modell: q.modell }); }, { sofort: true }); });
   /** Am Haus mit echtem Grundriss: ersten Vorschlag nehmen, der im Bauplan wirklich Platz findet. feld: Liste in den Angaben, zahl(P): wie viele davon stehen. */
   const platz = (feld, L, zahl) => { const da = zahl(plan()), q = bau(); for (const v of L) { const neu = { ...q, [feld]: [...q[feld], v] }, P = S.nb == null ? bauplan(normalize({ ...neu, neben: [] })) : nebenbau(S.p, normNeben(neu), S.plan.k, S.nb, ''); if (zahl(P) > da) return v; } return null; }, orte = (seiten, X) => seiten.flatMap((seite) => X.map((x) => ({ seite, x })));
   const einbauen = (feld, L, zahl, was) => { const v = platz(feld, L, zahl); if (!v) { melde(`${was}: Dafür ist an diesem Haus kein Platz.`, true); return; } aendere(() => bau()[feld].push(v)); };
@@ -413,8 +488,9 @@ function verdrahte() {
     const Q = bau(), an = Q.anbauten, frei = ['r', 'l', 'h', 'v'].find((s) => !an.some((q) => q.seite === s)) || 'r', M = { anbau: { b: 5, t: 3.5, h: 2.8, dach: 'flach', seite: frei }, garage: { b: 6, t: 3.2, h: 2.7, dach: 'flach', seite: frei, x: frei === 'r' ? 0.1 : 0.9 }, winter: { b: 4, t: 2.8, h: 2.6, dach: 'flach', seite: an.some((q) => q.seite === 'h') ? frei : 'h' }, carport: { b: 5.5, t: 3.2, h: 2.4, dach: 'flach', seite: frei, x: frei === 'r' ? 0.1 : 0.9 }, quer: { b: 5, t: 3, h: 3, dach: 'sattel', seite: an.some((q) => q.seite === 'v') ? 'h' : 'v', x: 0.25 }, erker: { b: 3, t: 1.1, h: 2.7, dach: Q.dach.form === 'flach' ? 'flach' : 'pult', seite: an.some((q) => q.seite === 'v') ? frei : 'v', x: 0.2, g: 0 } }[a]; an.push({ art: a, x: 0.5, ...M }); }); if (S.sicht === 'platte') sicht('haus'); });
   $('btnBaeume').addEventListener('click', () => aendere(() => { S.p.garten.wuerfel = 1 + (S.p.garten.wuerfel % 9998); if (S.p.garten.baeume === 'keine') S.p.garten.baeume = 'wenige'; }));
   $('btnFenster').addEventListener('click', () => { aendere(() => { S.p.licht.wuerfel = 1 + (S.p.licht.wuerfel % 9998); S.p.licht.gardinen = true; }); if (!S.licht) licht(true); });
-  $('faecher').addEventListener('click', (e) => { const b = e.target.closest('.fach'); if (!b) return; S.farbe = S.farbe === b.dataset.k ? null : b.dataset.k; zeigeFarben(); });
-  $('palette').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const k = S.farbe; S.farbe = null; aendere(() => { S.p.farben[k] = b.dataset.id; }); });
+  for (const id of ['faecher', 'wandfaecher']) $(id).addEventListener('click', (e) => { const b = e.target.closest('.fach'); if (!b) return; S.farbe = S.farbe === b.dataset.farbe ? null : b.dataset.farbe; zeigeFarben(); });
+  for (const id of ['palette', 'wandpalette']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) faerbe(b.dataset.id); });
+  $('btnMassstab').addEventListener('click', () => { const z = S.plan.zuGross; if (z) aendere(() => { S.p.modell.massstab = z.ab; }); });
 
   $('bauwahl').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) waehleBau(+b.dataset.bau < 0 ? null : +b.dataset.bau); });
   // Ansicht
@@ -443,6 +519,6 @@ function verdrahte() {
 laden(); baueLeiste(); verdrahte();
 S.buehne = new Buehne($('three')); S.buehne.tippen((nr) => { if (S.p.neben.length) waehleBau(nr ? nr - 1 : null, true); });
 neuerWorker(); zeigeAlles(); rechne(0);
-window.__hg = S; // für Tests
+window.__hg = S; S.zeigeNeu = zeigeAlles; // für Tests
 S.sicht3 = sicht; S.lichtAn = licht;
 setTimeout(() => { S.bereit = true; }, 300);

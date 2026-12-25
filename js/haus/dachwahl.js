@@ -1,8 +1,10 @@
-// dachwahl.js – die Dachform eines Hauses aus der Adresssuche ändern, Teil für Teil und auf seinem echten Grundriss.
+// dachwahl.js – Dachform und Höhe eines Hauses aus der Adresssuche ändern, Teil für Teil und auf seinem echten Grundriss.
 //
 // haus.echt ist das Dach, das gebaut wird. Hat jemand etwas geändert, liegt in haus.basis das Dach, wie es aus der Suche kam
-// (V, F und nb wie in echt), und in haus.formen steht je Dachkörper, was anders sein soll: { '0_1': { form, neigung, dreh,
-// traufe } }. Der Schlüssel ist die Nummer des Dachteils und des Körpers darin, wie sie dacherkennung.js zählt.
+// (V, F und nb wie in echt). In haus.formen steht je Dachkörper, was anders sein soll: { '0_1': { form, neigung, dreh,
+// traufe } }. Der Schlüssel ist die Nummer des Dachteils und des Körpers darin, wie sie dacherkennung.js zählt. haus.ur sind
+// Geschosse, Geschosshöhe und Sockel { g, gh, sh }, die zu haus.basis gehören: Weichen g, gh und sh davon ab, steigt oder sinkt
+// das Dach mit (hebung).
 import { hoehe } from './dachflaechen.js';
 import { inhalt, kastenVon } from './vieleck.js';
 import { NEIGUNG_ECHT } from '../params.js';
@@ -13,12 +15,33 @@ import { dachnetz } from '../adresse/dachnetz.js';
 const r3 = (v) => Math.round(v * 1e3) / 1e3, r5 = (v) => Math.round(v * 1e5) / 1e5, GUT = 0.85; // ab diesem Anteil beschreiben die Körper ein Dachteil gut genug, um es aus ihnen neu zu bauen
 const gegenueber = { v: 'h', h: 'v', l: 'r', r: 'l' };
 
+const TIEF = 1.9; // tiefer als so (m über dem Boden) sinkt kein Dach
+const oberster = (h) => h.sh + h.g * h.gh; // Fußboden über dem obersten Vollgeschoss
+/**
+ * So weit steigt jedes Dachteil, wenn Geschosse, Geschosshöhe oder Sockel anders sind als in den Daten; negativ: Es sinkt. Teile,
+ * die so hoch sind wie das Haupthaus, bekommen jedes Geschoss dazu, ein niedriger Anbau nur seinen Anteil an Sockel und
+ * Geschosshöhe. N, D: Netz und Dachteile aus der Suche. Ergebnis: { s: je Dachteil, knapp: Das Hauptdach konnte nicht so weit sinken }.
+ */
+function hebung(N, D, haus) {
+  const { ur } = haus; if (!ur || !D.length) return { s: D.map(() => 0), knapp: false }; let knapp = false;
+  const Z = D.map((d) => { const z = d.T.flatMap((t) => N.F[t].R.flat().map((v) => hoehe(N.F[t].e, N.V[v]))), tief = Math.min(...z); return { tief, hoch: Math.max(...z), kante: d.K[0] && d.guete > 0.6 ? d.K[0].traufe : tief }; }), m = Z[0].kante, S = oberster(haus) - oberster(ur);
+  return { s: Z.map((z, i) => {
+    const t = (z.kante - m + ur.g * ur.gh + (haus.ks || 0)) / ur.gh, voll = !i || t > ur.g - 0.35, n = Math.min(ur.g, Math.max(0.6, t)); let s = voll ? S : haus.sh - ur.sh + Math.min(n, haus.g) * haus.gh - n * ur.gh; // t: So viele Geschosse hoch sind seine Wände
+    if (!voll && z.hoch < m + 0.1) s = Math.min(s, m + S - 0.15 - z.hoch); // lag ganz unter der Dachkante des Haupthauses und bleibt es
+    const grenze = Math.min(0, TIEF - z.tief); if (s < grenze - 1e-6) { if (!i) knapp = true; s = grenze; } return r3(s);
+  }), knapp };
+}
+/** Konnte das Dach nicht so weit sinken, wie die Geschosse es verlangen? Dann reicht es an einer Stelle schon fast bis zum Boden. */
+export function zuTief(haus) { if (!haus.ur || !haus.basis) return false; return hebung(haus.basis, dachkoerperVon(haus.basis, haus.basis.nb || []), haus).knapp; }
+
 /** Die Dachkörper eines Hauses mit allen Änderungen: Dachteile wie in dachkoerperVon. */
 export function dachteileVon(haus) {
-  const N = haus.basis || haus.echt, nb = N.nb || [], D = dachkoerperVon(N, nb), formen = haus.formen || {};
+  const N0 = haus.basis || haus.echt, nb = N0.nb || [], D = dachkoerperVon(N0, nb), formen = haus.formen || {}, { s } = hebung(N0, D, haus), anders = s.some((v) => v !== 0), teil = []; D.forEach((d, i) => { for (const t of d.T) teil[t] = i; });
+  const N = anders ? { ...N0, F: N0.F.map((f, t) => ({ R: f.R, e: [f.e[0], f.e[1], r3(f.e[2] + (s[teil[t]] || 0))] })) } : N0;
+  if (anders) D.forEach((d, i) => { d.hoch += s[i]; d.tief += s[i]; for (const k of d.K) { k.traufe += s[i]; if (k.E) k.E = k.E.map(([a, b, c]) => [a, b, c + s[i]]); } });
   D.forEach((d, i) => d.K.forEach((k, j) => { k.key = `${i}_${j}`; const f = formen[k.key]; if (f) { Object.assign(k, f, { E: undefined, enden: undefined, neu: true, L: wandlinien(d.ringe, k.r) }); d.neu = true; } }));
   for (const d of D) if (d.K[0] && d.K[0].neu) angleichen(d);
-  if (D.some((d) => d.neu)) for (const d of D) for (const k of d.K) k.zu = nebenan(N, D, d, k.r, Object.fromEntries(Object.entries(k.zu).filter(([, v]) => v === 'wand')), nb);
+  if (anders || D.some((d) => d.neu)) for (const d of D) for (const k of d.K) k.zu = nebenan(N, D, d, k.r, Object.fromEntries(Object.entries(k.zu).filter(([, v]) => v === 'wand')), nb);
   return { N, D };
 }
 
@@ -56,11 +79,11 @@ export function netzVon({ N, D }) {
   }; const zu = D.map((d) => d.K.map((k) => k.zu)), M = bau(true); if (M) return M; D.forEach((d, i) => d.K.forEach((k, j) => { k.zu = zu[i][j]; })); return bau(false);
 }
 
-/** Haus mit den Dachformen formen (siehe oben); null, wenn das nicht geht. Ohne Änderungen kommt das Dach aus der Suche zurück. */
+/** Haus mit den Dachformen formen und seinen Höhen (siehe oben); null, wenn das nicht geht. Ohne Änderungen kommt das Dach aus der Suche zurück. */
 export function mitFormen(haus, formen) {
   const { V, F, nb, laser } = haus.basis || haus.echt, basis = { V, F, ...(nb ? { nb } : {}), ...(laser ? { laser } : {}) }, { hang } = haus.echt, rest = { ...haus }, mass = (P) => { const [x0, y0, x1, y1] = kastenVon([P]); return [x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2]; }; delete rest.basis; delete rest.formen;
   const fertig = (V1, F1, nb1, mehr) => { const [l, b] = mass(V1), [l0, b0] = mass(haus.echt.V), r2 = (v) => Math.round(v * 100) / 100; return { ...rest, l: r2((haus.l * l) / l0), b: r2((haus.b * b) / b0), ...mehr, echt: { V: V1, F: F1, ...(nb1 ? { nb: nb1 } : {}), ...(hang ? { hang } : {}) } }; };
-  if (!formen || !Object.keys(formen).length) { const h = fertig(V, F, nb, {}); if (laser) h.echt.laser = laser; return h; } const M = netzVon(dachteileVon({ ...haus, basis, formen })); if (!M) return null; const [, , cx, cy] = mass(M.V); // Mitte bleibt bei 0
+  if (!formen || !Object.keys(formen).length) { if (haus.ur) return fertig(V, dachteileVon({ ...haus, basis, formen: null }).N.F, nb, { basis }); const h = fertig(V, F, nb, {}); if (laser) h.echt.laser = laser; return h; } const M = netzVon(dachteileVon({ ...haus, basis, formen })); if (!M) return null; const [, , cx, cy] = mass(M.V); // Mitte bleibt bei 0
   return fertig(M.V.map(([x, y]) => [r3(x - cx), r3(y - cy)]), M.F.map((f) => ({ R: f.R, e: [r5(f.e[0]), r5(f.e[1]), r3(f.e[2] + f.e[0] * cx + f.e[1] * cy)] })), nb && nb.map(([a, b, c, d, h0, h1]) => [r3(a - cx), r3(b - cy), r3(c - cx), r3(d - cy), h0, h1]), { basis, formen });
 }
 
@@ -84,4 +107,14 @@ export function andereDachform(haus, key, form) {
 /** Neigung, Richtung oder Traufhöhe eines Dachkörpers ändern. */
 export function andereDachwerte(haus, key, werte) {
   const k = dachteileVon(haus).D.flatMap((d) => d.K).find((q) => q.key === key); if (!k) return null; const { form, dreh = 0, traufe } = k, N = NEIGUNG_ECHT[form]; return mitFormen(haus, { ...(haus.formen || {}), [key]: { form, neigung: Math.min(N[1], Math.max(N[0], k.neigung)), dreh, traufe, ...werte } });
+}
+/**
+ * Geschosse, Geschosshöhe oder Sockel ändern (werte = { g, gh, sh }, was fehlt, bleibt): Wände und Dach gehen mit. Traufen, die
+ * jemand einzeln eingestellt hat, wandern um dasselbe Stück. Mit den Werten aus der Suche kommt genau ihr Dach zurück. null, wenn das
+ * auf diesem Grundriss nicht geht.
+ */
+export function andereHoehen(haus, werte) {
+  const ur = haus.ur || { g: haus.g, gh: haus.gh, sh: haus.sh }, neu = { ...haus, ...werte, ur }; if (['g', 'gh', 'sh'].every((k) => Math.abs(neu[k] - ur[k]) < 1e-6)) delete neu.ur; let formen = null;
+  if (haus.formen) { const N = haus.basis, D = dachkoerperVon(N, N.nb || []), alt = hebung(N, D, haus).s, jetzt = hebung(N, D, neu).s; formen = Object.fromEntries(Object.entries(haus.formen).map(([k, f]) => { const i = +k.split('_')[0]; return [k, { ...f, traufe: Math.round(Math.max(1.8, f.traufe + (jetzt[i] || 0) - (alt[i] || 0)) * 100) / 100 }]; })); }
+  return mitFormen(neu, formen);
 }

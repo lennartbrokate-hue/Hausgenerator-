@@ -7,10 +7,10 @@
 import { DRUCK as D, SEITENFOLGE, SEITEN, OEFFNUNGEN, GAUBEN } from '../params.js';
 import { hoehe, kanten, kantenkarte, dachteile, verkette } from './dachflaechen.js';
 import { inhalt, drin, zumRand, zurStrecke, innerster, kastenVon, konvex, flaechenmitte } from './vieleck.js';
-import { rahmen, ort, wandhoehe } from './plan.js';
-import { fensterMasse, MIN_B, MIN_H } from './fenstermasse.js';
+import { rahmen, ort, wandhoehe, engstes, ZU_KLEIN } from './plan.js';
+import { fensterart } from './fenstermasse.js';
 import { zuNah } from './lage.js';
-import { gelaende, hangEbene, tiefe, fussboden, kellerdecke, amHang, terrasseGeht, kellerfenster, nebenStufen } from './hang.js';
+import { gelaende, hangEbene, tiefe, fussboden, kellerdecke, amHang, terrasseGeht, kellerfenster, nebenStufen, einstand } from './hang.js';
 
 const W = D.wand, S = D.dachSpiel, RAD = Math.PI / 180;
 export const Q40 = Math.tan(40 * RAD); // flachste Neigung, unter der Decken ohne Stützen frei gedruckt werden
@@ -330,7 +330,7 @@ export function rohbauEcht(p, groesse, hin, amHangStehen, tuerpunkt) {
   // Länge, auf der an einer Außenkante ein Nachbarhaus höher als z steht
   const nachbar = (A, B0, z) => { const len = Math.hypot(B0[0] - A[0], B0[1] - A[1]), u = [(B0[0] - A[0]) / len, (B0[1] - A[1]) / len]; let s = 0; for (const q of nb) { const t = langs(q, A, u, len); if (t) s += (t[1] - t[0]) * klemm((Math.max(t[2], t[3]) - z) / Math.max(1e-6, Math.abs(t[3] - t[2])), 0, 1); } return s; };
   const E = dachplanEcht(N, { k, o: p.dach.ueber * k, deckung: p.dach.deckung, nachbar }), zT = E.haupt.zB, idx = (s) => SEITENFOLGE.indexOf(s);
-  const P = { p, k, groesse, L, B, W, zF, zT, echt: E, dach: { typ: 'echt', form: 'echt', o: p.dach.ueber * k, deckung: p.dach.deckung, dreh: 0, hf: Math.max(...E.teile.map((T) => T.oben)) - zT, enden: [], ende: [] }, R, eigen: idx, brand: new Set(H.brand || ''), hinweise: hin, waende: [], anbauten: [], carports: [], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], boden: -D.rasen, kasten: [-L / 2, -B / 2, L / 2, B / 2], nachbarn: nb };
+  const P = { p, k, groesse, L, B, W, zF, zT, eng: engstes(p, k), echt: E, dach: { typ: 'echt', form: 'echt', o: p.dach.ueber * k, deckung: p.dach.deckung, dreh: 0, hf: Math.max(...E.teile.map((T) => T.oben)) - zT, enden: [], ende: [] }, R, eigen: idx, brand: new Set(H.brand || ''), hinweise: hin, waende: [], anbauten: [], carports: [], gauben: [], dachfenster: [], balkone: [], vordaecher: [], stufen: [], boden: -einstand(p), kasten: [-L / 2, -B / 2, L / 2, B / 2], nachbarn: nb };
   P.waende = aussenwaende(N); amHangStehen(P, tuerpunkt(P), N.V);
   P.waende = waendeEcht(P); stege(P); anschluesse(P);
   for (const w of P.waende) { // dort keine Fenster und kein Relief; an der ganzen Wand: „Hier steht das Nachbarhaus“
@@ -355,11 +355,13 @@ export function wandBei(P, s, x, nr = null) {
 }
 /** Lage x (0…1) auf der Seite zu einer Stelle u der Wand w. */
 export function stelleAuf(P, w, u) { const R = P.R[w.seite], c = ort(w.r, u); return skal([c[0] - R.o[0], c[1] - R.o[1]], R.u) / R.len; }
+/** So viel Wand muss über einer Öffnung bleiben. Unter einer hohen Traufe fällt die Wand oben nach innen ab, dort stieße ein eingesetztes Fenster sonst ans Dach. */
+const sturzBei = (P, w, u, b) => ((w.segmente || []).some((g) => g.e.schraeg && g.u0 < u + b / 2 && g.u1 > u - b / 2) ? Math.max(1.8, P.eng.sturz) : P.eng.sturz);
 /** Passt ein Fenster (Mitte u, Breite b, Höhen v0…v1) in die Wand: unter den Dachrand, ins Licht, nicht hinter ein anderes Dach? */
 export function passt(P, w, u, b, v0, v1, licht = true) {
-  if (u - b / 2 < 3.5 || u + b / 2 > w.len - 3.5) return false;
-  for (const e of [-1, -0.5, 0, 0.5, 1]) { const x = u + (e * b) / 2; if (obenBei(P, w, klemm(x + e * 1.2, 0, w.len)) < v1 + 1.8 || (licht && hellBei(P, w, x) < v1 - 0.4)) return false; }
-  if (w.oben.some(([x, z]) => x > u - b / 2 - 1.2 && x < u + b / 2 + 1.2 && P.zT + z < v1 + 1.8)) return false;
+  const { ecke, seite } = P.eng, sturz = sturzBei(P, w, u, b); if (u - b / 2 < ecke - 0.1 || u + b / 2 > w.len - ecke + 0.1) return false;
+  for (const e of [-1, -0.5, 0, 0.5, 1]) { const x = u + (e * b) / 2; if (obenBei(P, w, klemm(x + e * seite, 0, w.len)) < v1 + sturz || (licht && hellBei(P, w, x) < v1 - 0.4)) return false; }
+  if (w.oben.some(([x, z]) => x > u - b / 2 - seite && x < u + b / 2 + seite && P.zT + z < v1 + sturz)) return false;
   return !w.zu.some(([a, c, y0, y1]) => u + b / 2 + 0.8 > a && u - b / 2 - 0.8 < c && v0 - 1.4 < y1 && v1 + 0.8 > y0);
 }
 
@@ -372,7 +374,7 @@ function tuerplatz(P, s, x) {
 
 /** Fenster einer Seite nach Regel verteilen: gleichmäßige Achsen auf jeder Wand, im Giebel so viele, wie unter die Schrägen passen. */
 export function autoEcht(P, s) {
-  const { p, k, zF } = P, e = p.seiten[s], L = P.waende.filter((w) => w.haupt && w.seite === s), out = [], modern = p.fassade.fenster === 'eins', lang = L.filter((w) => w.len > 1.7 * k && w.len > 13), summe = lang.reduce((q, w) => q + w.len, 0) || 1, R = P.R[s], bal = p.balkone.filter((x) => x.seite === s);
+  const { p, k, zF } = P, e = p.seiten[s], L = P.waende.filter((w) => w.haupt && w.seite === s), out = [], modern = p.fassade.fenster === 'eins', lang = L.filter((w) => w.len > 1.7 * k && w.len > P.eng.wand), summe = lang.reduce((q, w) => q + w.len, 0) || 1, R = P.R[s], bal = p.balkone.filter((x) => x.seite === s);
   const melde = (w, o) => { const x = Math.round(stelleAuf(P, w, o.u) * 1e4) / 1e4, vorn = wandBei(P, s, x); out.push({ a: o.a, g: o.g, x, b: Math.round((o.b / k) * 100) / 100, h: Math.round((o.h / k) * 100) / 100, br: Math.round(o.br * 100) / 100, ...(vorn && vorn.w === w ? {} : { w: w.nr }) }); };
   // Achsen auf die Wände verteilen, jede längere Wand bekommt mindestens eine
   const soll = e.n ? Math.max(e.n, Math.round((summe / R.len) * e.n)) : 0, zahl = new Map(lang.map((w) => [w, soll ? Math.max(1, Math.round((soll * w.len) / summe)) : 0]));
@@ -391,7 +393,7 @@ export function autoEcht(P, s) {
       if (!viel) { const f = [0.64, 0.52].find((q) => X.every((u) => geht(u, b, h * q))); if (f) { for (const u of X) nimm(u, b, h * f); continue; } } // niedriges Dachgeschoss unter waagerechter Traufe
       // Giebel: Fenster in die freie Mitte setzen, wenn nötig kleiner
       for (const [bb, hh, b0] of [[1.1, 1.3, 0.85], [1.0, 1.15, 0.75], [0.9, 0.95, 0.6], [0.8, 0.8, 0.5]]) {
-        const O = []; let a = null; for (let u = 3.5; u <= w.len; u += 0.5) { const ok = geht(u, bb * k, hh * k, b0); if (ok && a == null) a = u; if (!ok && a != null) { O.push([a, u - 0.5]); a = null; } } if (!O.length) continue; const ab = 1.95 * k;
+        const O = []; let a = null; for (let u = P.eng.ecke - 0.1; u <= w.len; u += 0.5) { const ok = geht(u, bb * k, hh * k, b0); if (ok && a == null) a = u; if (!ok && a != null) { O.push([a, u - 0.5]); a = null; } } if (!O.length) continue; const ab = 1.95 * k;
         for (const [x0, x1] of O) { const m = Math.min(3, 1 + Math.floor((x1 - x0) / ab)), sp = m > 1 ? Math.min((x1 - x0) / (m - 1), Math.max(ab, w.len / n)) : 0; for (let i = 0; i < m; i++) nimm((x0 + x1) / 2 + (i - (m - 1) / 2) * sp, bb * k, hh * k, 'fenster', b0); } break;
       }
     }
@@ -399,19 +401,24 @@ export function autoEcht(P, s) {
   return out;
 }
 
+/** Modellbau: Bis zu dieser Höhe steht an der Stelle u weniger als 3 mm vor der Wand schon ein anderer Hausteil. Dort lässt sich nichts von außen einsetzen. */
+export const vornZu = (P, w, u) => Math.max(...[0.4, 1.5, 3].map((d) => dachBei(P.echt, ...ort(w.r, u, d)) ?? -1e3));
+/** Modellbau: Ist das Haus hinter der Öffnung tief genug? In sehr schmalen Teilen lägen sonst zwei eingesetzte Fenster Rücken an Rücken ineinander. */
+const tiefGenug = (P, w, u, b) => [-1, 0, 1].every((e) => [3, 5.8].every((d) => { const q = ort(w.r, u + (e * b) / 2, -d); return P.echt.teile.some((T) => drin(q, T.ringe)); }));
 /** Öffnungen auf die Wände setzen: P.waende[…].oeffnungen, dazu Hinweise für selbst gesetzte, die nicht passen. */
 export function oeffnungenEcht(P, hinweis) {
-  const { p, k, zF } = P; P.auto = (s) => autoEcht(P, s);
+  const { p, k, zF, eng } = P; P.auto = (s) => autoEcht(P, s);
   for (const s of SEITENFOLGE) {
     const auto = p.seiten[s].auto, liste = auto ? P.auto(s) : p.seiten[s].liste || [];
     for (const [nr, o] of liste.entries()) {
-      const q = wandBei(P, s, o.x, o.w ?? null); if (!q || q.w.len < 13) continue; const { w } = q, bb = klemm(o.b * k, 5.5, w.len - 7), boden = ['tuer', 'tor', 'terrasse'].includes(o.a), u = klemm(q.u, bb / 2 + 3.6, w.len - bb / 2 - 3.6), v0 = o.g < 0 ? fussboden(P, -1) + Math.max(0, o.br) * k : zF[o.g] + (boden ? (o.g ? 0.6 : 0) : Math.max(o.br * k, 1.4)), oben = Math.min(o.g < 0 ? kellerdecke(P) + 1.8 : Infinity, ...[-1, 0, 1].map((e) => obenBei(P, w, klemm(u + e * (bb / 2 + 1.2), 0, w.len))), ...w.oben.filter(([x]) => x > u - bb / 2 - 1.2 && x < u + bb / 2 + 1.2).map((c) => P.zT + c[1]));
-      const v1 = Math.min(v0 + o.h * k, oben - 1.8), X = { ...o, nr, u, b: bb, v0, v1, h: v1 - v0 }, name = `${OEFFNUNGEN[o.a].label} ${SEITEN[s].toLowerCase()}`;
-      if (P.hang && X.h >= 5 && !amHang(P, w, X)) { if (!auto) hinweis(`${name}: liegt dort im Hang und fehlt deshalb.`, 'warn'); continue; }
-      if (X.h < 5) { if (!auto) hinweis(`${name}: passt dort nicht unter das Dach und fehlt deshalb.`, 'warn'); continue; }
+      const q = wandBei(P, s, o.x, o.w ?? null); if (!q || q.w.len < eng.wand) continue; const { w } = q, ecke = o.a === 'tor' ? Math.min(eng.tor, eng.ecke) : eng.ecke, bb = klemm(o.b * k, eng.b, w.len - 2 * ecke + 0.2), boden = ['tuer', 'tor', 'terrasse'].includes(o.a), u = klemm(q.u, bb / 2 + ecke, w.len - bb / 2 - ecke), v0 = o.g < 0 ? fussboden(P, -1) + Math.max(0, o.br) * k : zF[o.g] + (boden ? (o.g ? 0.6 : 0) : Math.max(o.br * k, 1.4)), oben = Math.min(o.g < 0 ? kellerdecke(P) + eng.sturz : Infinity, ...[-1, 0, 1].map((e) => obenBei(P, w, klemm(u + e * (bb / 2 + eng.seite), 0, w.len))), ...w.oben.filter(([x]) => x > u - bb / 2 - eng.seite && x < u + bb / 2 + eng.seite).map((c) => P.zT + c[1]));
+      const v1 = Math.min(v0 + o.h * k, oben - sturzBei(P, w, u, bb)), X = { ...o, nr, u, b: bb, v0, v1, h: v1 - v0, ...(bb > o.b * k * 1.08 ? { breiter: true } : {}) }, name = `${OEFFNUNGEN[o.a].label} ${SEITEN[s].toLowerCase()}`;
+      if (P.hang && X.h >= eng.h && !amHang(P, w, X)) { if (!auto) hinweis(`${name}: liegt dort im Hang und fehlt deshalb.`, 'warn'); continue; }
+      if (X.h < eng.h) { if (!auto) hinweis(`${name}: ${o.h * k < eng.h ? ZU_KLEIN : 'passt dort nicht unter das Dach und fehlt deshalb.'}`, 'warn'); else if (o.h * k < eng.h) P.winzig = (P.winzig || 0) + 1; continue; }
+      if (p.modus === 'modell' && !tiefGenug(P, w, u, bb)) { if (!auto) hinweis(`${name}: Dort ist das Haus zu schmal, sie fehlt deshalb.`, 'warn'); continue; }
       if (o.a === 'rund') { const d = Math.min(X.b, X.h); X.b = d; X.h = d; X.v1 = X.v0 + d; }
-      if (w.zu.some(([a, c, y0, y1]) => y0 > -900 && u + bb / 2 + 0.6 > a && u - bb / 2 - 0.6 < c && v0 - 0.2 < y1 && v1 + 0.4 > y0)) { if (!auto) hinweis(`${name}: verdeckt von einem anderen Dach oder dem Nachbarhaus und fehlt deshalb.`); continue; }
-      if (w.oeffnungen.some((z) => Math.abs(z.u - u) < (z.b + bb) / 2 + 1.6 && v0 < z.v1 + 1.6 && v1 > z.v0 - 1.6)) { if (!auto) hinweis(`${SEITEN[s]}: Zwei Öffnungen liegen übereinander, eine davon fehlt deshalb.`, 'warn'); continue; }
+      if ((p.modus === 'modell' && [-1, 0, 1].some((e) => vornZu(P, w, u + (e * bb) / 2) > v0 - 0.2)) || w.zu.some(([a, c, y0, y1]) => y0 > -900 && u + bb / 2 + 0.6 > a && u - bb / 2 - 0.6 < c && v0 - 0.2 < y1 && v1 + 0.4 > y0)) { if (!auto) hinweis(`${name}: verdeckt von einem anderen Dach oder dem Nachbarhaus und fehlt deshalb.`); continue; }
+      if (w.oeffnungen.some((z) => Math.abs(z.u - u) < (z.b + bb) / 2 + eng.luecke && v0 < z.v1 + eng.luecke && v1 > z.v0 - eng.luecke)) { if (!auto) hinweis(`${SEITEN[s]}: Zwei Öffnungen liegen übereinander, eine davon fehlt deshalb.`, 'warn'); continue; }
       w.oeffnungen.push(X);
     }
   }
@@ -440,10 +447,10 @@ export function lichtEcht(P, hinweis, teil) {
 }
 /** Schornstein auf dem Dach: an der gewünschten Stelle oder der nächsten, an der er ganz auf einem Dach steht. */
 export function kaminEcht(P) {
-  const { p, k, L, B } = P; P.kamin = null; if (!p.schornstein.an) return; const b = Math.max(6.4, 0.95 * k), t = Math.max(5.4, 0.62 * k), wx = -L / 2 + p.schornstein.x * L, wy = -B / 2 + p.schornstein.y * B; let best = null;
+  const { p, k, L, B } = P; P.kamin = null; if (!p.schornstein.an) return; const { kamin: [kb, kt], kaminHoch: [ueber, frei] } = P.eng, b = Math.max(kb, 0.95 * k), t = Math.max(kt, 0.62 * k), wx = -L / 2 + p.schornstein.x * L, wy = -B / 2 + p.schornstein.y * B; let best = null;
   for (const T of P.echt.teile) { const [x0, y0, x1, y1] = kastenVon([T.ringe[0]]); for (let x = x0 + b / 2 + 2; x <= x1 - b / 2 - 2; x += 2) for (let y = y0 + t / 2 + 2; y <= y1 - t / 2 - 2; y += 2) { const d = Math.hypot(x - wx, y - wy); if (best && d >= best.d) continue; if ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].every(([e, g]) => { const q = [x + (e * b) / 2, y + (g * t) / 2]; return drin(q, T.ringe) && zumRand(q, T.ringe) > 2.6 && (T.innen || []).every((w) => zurStrecke(q, w.A, w.B) > 2.6); })) best = { d, x, y, T }; } }
   if (!best) return; const { T, x, y } = best, Z = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([e, g]) => { const q = [x + (e * b) / 2, y + (g * t) / 2], f = T.flaechen.find((c) => drin(q, c.P)); return f ? hoehe(f.e, q) : T.zB; }), hoch = Math.max(...Z), flach = T.typ === 'platte' && T.p < 6;
-  P.kamin = { x, y, b, t, T, zu: Math.min(...Z) - 1.2, hoch: flach ? hoch + Math.max(6, 0.9 * k) : Math.min(T.oben + Math.max(4, 0.55 * k), hoch + 2.6 * k) };
+  P.kamin = { x, y, b, t, T, zu: Math.min(...Z) - 1.2, hoch: flach ? hoch + Math.max(frei, 0.9 * k) : Math.min(T.oben + Math.max(ueber, 0.55 * k), hoch + 2.6 * k) };
 }
 // ---------------------------------------------------------------------------
 // Gauben und Dachfenster
@@ -461,16 +468,16 @@ function aufFlaeche({ T, f, r }, u0, u1, q0, q1, m, mw) { for (const u of [u0, (
 
 /** Gauben und Dachfenster auf Häusern aus der Adresssuche: an der gewünschten Stelle oder der nächsten freien. */
 export function aufbautenEcht(P, hinweis) {
-  const { p, k } = P, K = P.kamin, belegt = []; // belegt: Felder je Fläche
-  const frei = (F, u0, u1, q0, q1, l = 1.6) => !belegt.some((b) => b.f === F.f && u0 - l < b.u1 && u1 + l > b.u0 && q0 - l < b.q1 && q1 + l > b.q0) && !(K && K.T === F.T && [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].some(([a, b]) => { const c = [K.x + (a * K.b) / 2 - F.r.o[0], K.y + (b * K.t) / 2 - F.r.o[1]], u = skal(c, F.r.u), q = -skal(c, F.r.n); return u > u0 - 1.4 && u < u1 + 1.4 && q > q0 - 1.4 && q < q1 + 1.4; }));
+  const { p, k } = P, { gaubeB, gaubeH, gaubeVorn, luecke, schritt } = P.eng, K = P.kamin, belegt = []; // belegt: Felder je Fläche
+  const frei = (F, u0, u1, q0, q1, l = luecke) => !belegt.some((b) => b.f === F.f && u0 - l < b.u1 && u1 + l > b.u0 && q0 - l < b.q1 && q1 + l > b.q0) && !(K && K.T === F.T && [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].some(([a, b]) => { const c = [K.x + (a * K.b) / 2 - F.r.o[0], K.y + (b * K.t) / 2 - F.r.o[1]], u = skal(c, F.r.u), q = -skal(c, F.r.n); return u > u0 - 1.4 && u < u1 + 1.4 && q > q0 - 1.4 && q < q1 + 1.4; }));
   p.gauben.forEach((g, i) => {
     const s = g.seite, name = `${GAUBEN[g.art]} ${SEITEN[s].toLowerCase()}`; if (g.art === 'zwerch') { hinweis('Friesengiebel gibt es nur beim Dach aus dem Baukasten. Beim Dach aus den amtlichen Daten sind sie schon enthalten.'); return; }
     const L = flaechenNach(P, s, 0.42).filter((F) => F.T.typ === 'kappe'); let best = null; const X = g.x * P.R[s].len;
     for (const F of L) {
-      const { r, tief, z0: zE, f, T } = F, t = f.t, zO = (q) => zE + q * t, rahmenB = 1.2, steg = 1.6, feldMax = 18, wunsch = Math.min(klemm(g.b * k, 11, r.len - 14), g.art === 'sattel' ? 24 : Infinity), qf = Math.max(1.6, 0.45 * k), z0 = zO(qf), ts = g.art === 'schlepp' ? Math.min(Math.tan(15 * RAD), t * 0.42) : 0;
-      for (let bg = wunsch; bg >= 11; bg = bg > 11 ? Math.max(11, bg * 0.85) : 0) {
+      const { r, tief, z0: zE, f, T } = F, t = f.t, zO = (q) => zE + q * t, rahmenB = 1.2, steg = 1.6, feldMax = 18, wunsch = Math.min(klemm(g.b * k, gaubeB, r.len - 14), g.art === 'sattel' ? 24 : Infinity), qf = Math.max(gaubeVorn, 0.45 * k), z0 = zO(qf), ts = g.art === 'schlepp' ? Math.min(Math.tan(15 * RAD), t * 0.42) : 0;
+      for (let bg = wunsch; bg >= gaubeB; bg = bg > gaubeB ? Math.max(gaubeB, bg * 0.85) : 0) {
         const kopf = g.art === 'sattel' ? bg / 2 + 1.7 : 1.6; let gut = null;
-        for (let hw = Math.min(1.3, p.haus.gh * 0.52) * k; hw >= 7.5 && !gut; hw -= 0.5) { const ende = (hw + kopf) / (t - ts) + qf; if (ende > tief - 1) continue; for (let d = 0; d < r.len && !gut; d += 1.5) for (const e of [1, -1]) { const u = F.zuU(X) + e * d, u0 = u - bg / 2 - 1.6, u1 = u + bg / 2 + 1.6; if (!gut && aufFlaeche(F, u0, u1, qf - 1.4, ende + 1.5, 1.0, 0) && frei(F, u0, u1, qf - 1.4, ende + 1.5)) gut = { hw, ende, u, d }; } }
+        for (let hw = Math.min(1.3, p.haus.gh * 0.52) * k; hw >= gaubeH && !gut; hw -= schritt) { const ende = (hw + kopf) / (t - ts) + qf; if (ende > tief - 1) continue; for (let d = 0; d < r.len && !gut; d += 1.5) for (const e of [1, -1]) { const u = F.zuU(X) + e * d, u0 = u - bg / 2 - 1.6, u1 = u + bg / 2 + 1.6; if (!gut && aufFlaeche(F, u0, u1, qf - 1.4, ende + 1.5, 1.0, 0) && frei(F, u0, u1, qf - 1.4, ende + 1.5)) gut = { hw, ende, u, d }; } }
         if (!gut) continue; const w = gut.d + (wunsch - bg) * 1.5 + (L[0].g - F.g) * 0.002; if (!best || w < best.w) best = { w, F, bg, kopf, qf, z0, ts, ...gut, rahmenB, steg, feldMax, zO }; break;
       }
     }
@@ -478,14 +485,14 @@ export function aufbautenEcht(P, hinweis) {
     const { F, bg, u, hw, ende, qf, z0 } = best, n = Math.max(1, Math.ceil((bg - 2 * best.rahmenB + best.steg) / (best.feldMax + best.steg))), feld = (bg - 2 * best.rahmenB - (n - 1) * best.steg) / n; let qs = F.tief; for (let m = qf + 2; m < F.tief; m += 0.5) { const c = ort(F.r, u, -m); if (deckeBei(F.T, c[0], c[1]) > z0 + hw) { qs = m + 1; break; } }
     belegt.push({ f: F.f, u0: u - bg / 2 - 1.6, u1: u + bg / 2 + 1.6, q0: qf - 1.8, q1: ende + 1.5 }); P.gauben.push({ art: g.art, i, seite: s, ci: 0, name, T: F.T, r: F.r, tief: F.tief, lin: [{ r0: F.tief, z0: F.z0, t: F.f.t }], u, b: bg, n, feld, steg: best.steg, rahmenB: best.rahmenB, qf, z0, hw, ts: best.ts, ende: ende + 1.5, kopf: best.kopf, qs: Math.min(qs, F.tief), X: F.zuX(u) });
   });
-  p.dachfenster.forEach((q, i) => {
-    const s = q.seite, X = q.x * P.R[s].len, name = `Dachfenster ${SEITEN[s].toLowerCase()}`, b = Math.max(MIN_B, q.b * k); let best = null; const L = flaechenNach(P, s, 0.05), flach = P.echt.teile.filter((T) => T.typ === 'platte' && T.p < 3);
-    for (const F of L) for (let h = Math.max(MIN_H, q.h * k); h >= MIN_H && !(best && best.F === F); h = h > MIN_H ? Math.max(MIN_H, h - 2) : 0) {
-      const M = fensterMasse(b, h), c = 1 / Math.hypot(1, F.f.t), lang = F.tief / c, l1 = q.y * lang - M.ho / 2, platte = F.T.typ === 'platte', A = []; for (let a = 0; a <= 40; a++) for (const e of a ? [1, -1] : [1]) for (let d = 0; d <= 24; d++) for (const g of d ? [1, -1] : [1]) A.push([a * 1.5 * e, d * 1.5 * g, a + 1.4 * d]); A.sort((x, y) => x[2] - y[2]);
+  const { minB, minH, masse } = fensterart(p); p.dachfenster.forEach((q, i) => {
+    const s = q.seite, X = q.x * P.R[s].len, name = `Dachfenster ${SEITEN[s].toLowerCase()}`, b = Math.max(minB, q.b * k); let best = null; const L = flaechenNach(P, s, 0.05), flach = P.echt.teile.filter((T) => T.typ === 'platte' && T.p < 3);
+    for (const F of L) for (let h = Math.max(minH, q.h * k); h >= minH && !(best && best.F === F); h = h > minH ? Math.max(minH, h - 2) : 0) {
+      const M = masse(b, h), c = 1 / Math.hypot(1, F.f.t), lang = F.tief / c, l1 = q.y * lang - M.ho / 2, platte = F.T.typ === 'platte', A = []; for (let a = 0; a <= 40; a++) for (const e of a ? [1, -1] : [1]) for (let d = 0; d <= 24; d++) for (const g of d ? [1, -1] : [1]) A.push([a * 1.5 * e, d * 1.5 * g, a + 1.4 * d]); A.sort((x, y) => x[2] - y[2]);
       for (const [a, d, w0] of A) { const u = F.zuU(X) + a, l0 = l1 + d, u0 = u - b / 2 - 0.4, u1 = u + b / 2 + 0.4, q0 = (l0 - 1.1) * c, q1 = (l0 + M.ho + 1.3) * c, w = w0 + (L[0].g - F.g) * 0.002; if (best && w >= best.w) break; if (q0 < 0 || !aufFlaeche(F, u0, u1, q0, q1, platte ? 1.6 : 2.6, W + (platte ? 0.8 : 1.1)) || !frei(F, u0, u1, q0, q1)) continue; best = { w, F, u, l0, M, h, q0, q1, c, lang }; break; }
     }
     if (!L.length && flach.length) { // Lichtkuppel im Flachdach
-      const wx = (q.x - 0.5) * P.L, wy = (q.y - 0.5) * P.B, h = Math.max(MIN_H, q.h * k), M = fensterMasse(b, h); for (const T of flach) { const [x0, y0, x1, y1] = kastenVon(T.ringe); for (let x = x0; x <= x1; x += 1.5) for (let y = y0; y <= y1; y += 1.5) { const w = Math.hypot(x - wx, y - wy); if (best && w >= best.w) continue; if ([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].every(([a, e]) => { const c = [x + (a * (b + 1)) / 2, y + (e * (h + 1)) / 2]; return drin(c, T.ringe) && zumRand(c, T.ringe) > W + 0.9; }) && !P.dachfenster.some((z) => z.T === T && Math.abs(z.x - x) < (z.b + b) / 2 + 1.6 && Math.abs(z.y - y) < (z.h + h) / 2 + 1.6) && !(K && K.T === T && Math.abs(K.x - x) < (K.b + b) / 2 + 1.6 && Math.abs(K.y - y) < (K.t + h) / 2 + 1.6)) best = { w, T, x, y, M, h }; } }
+      const wx = (q.x - 0.5) * P.L, wy = (q.y - 0.5) * P.B, h = Math.max(minH, q.h * k), M = masse(b, h); for (const T of flach) { const [x0, y0, x1, y1] = kastenVon(T.ringe); for (let x = x0; x <= x1; x += 1.5) for (let y = y0; y <= y1; y += 1.5) { const w = Math.hypot(x - wx, y - wy); if (best && w >= best.w) continue; if ([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].every(([a, e]) => { const c = [x + (a * (b + 1)) / 2, y + (e * (h + 1)) / 2]; return drin(c, T.ringe) && zumRand(c, T.ringe) > W + 0.9; }) && !P.dachfenster.some((z) => z.T === T && Math.abs(z.x - x) < (z.b + b) / 2 + 1.6 && Math.abs(z.y - y) < (z.h + h) / 2 + 1.6) && !(K && K.T === T && Math.abs(K.x - x) < (K.b + b) / 2 + 1.6 && Math.abs(K.y - y) < (K.t + h) / 2 + 1.6)) best = { w, T, x, y, M, h }; } }
       if (best) { const m = flaechenmitte(best.T.ringe[0]); P.dachfenster.push({ i, seite: s, ci: 0, platte: true, T: best.T, x: best.x, y: best.y, u: best.x - m[0], v: best.y - m[1], b, h: best.h, lippe: D.dachhaut, M: best.M }); return; }
     }
     if (!best) { hinweis(`${name}: kein freier Platz auf der Dachfläche, es fehlt deshalb.`, 'warn'); return; }

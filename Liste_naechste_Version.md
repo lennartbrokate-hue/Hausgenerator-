@@ -2,7 +2,7 @@
 
 Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeicher (Dokument 23) eintragen.
 
-## Zuerst (Stand 25.12.2026, Version 1.4)
+## Zuerst (Stand 25.12.2026, Version 1.5)
 
 1. **Eigenes Haus noch einmal suchen:** Steht im Lageplan „per Laser geprüft“ oder „nachgemessen und verbessert“, und stimmt die Dachform? Sitzt die Haustür auf der Straßenseite? Ist etwas falsch, hilft der Link von der Seite (oben rechts) beim Nachstellen. Er gehört nicht in dieses öffentliche Repository. Danach ein paar Häuser in Hanglage und in anderen Bundesländern ansehen.
 2. **Höhendienste live ansehen:** Der Dienst von Mecklenburg-Vorpommern hat am 25.12.2026 auf genau die Anfrage der Seite mit einer Binärdatei geantwortet. Durch die Seite ist sein Raster noch nicht gelaufen, das geht nur in einem echten Browser. Brandenburg mit Berlin (Höhen aus Luftbildern) und Nordrhein-Westfalen sind gar nicht geprüft. Fällt ein Dienst aus, bleibt es beim amtlichen Dach.
@@ -13,6 +13,14 @@ Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeich
 7. **Bambu Studio:** Projektdatei öffnen und slicen. Stehen Schichthöhe 0,16 mm, 5 Wände, 100 % Füllung und Rand beim Haus? Wechselt das Schneedach in der richtigen Schicht die Farbe? Zeit und Gewicht mit den Richtwerten vergleichen, danach `EICH` in `js/export.js` anpassen.
 8. **Lennarts Haus als Prüfstein:** Fotos von allen Seiten und ungefähre Maße (nicht in dieses öffentliche Repository). Damit prüfen, ob man das eigene Haus wiedererkennt und was im Baukasten fehlt.
 9. **Echtes Handy:** Seite auf iPhone (Safari) und Android (Chrome) öffnen. Gebäude in der Ansicht von oben mit dem Finger schieben.
+10. **Probedruck im Modellbau:** ein Haus in H0 mit Platte „Fenster und Türen“ drucken. Rutschen die Fenster mit einem leichten Druck in die Wand, und sitzt die Haustür? Wenn nicht, in `js/params.js` unter `MODELL` die Luft ändern (`luft` 0,12 mm je Seite, `luftOben` 0,25 mm). Danach dasselbe in N. Dort sind die Sprossen nur eine Bahn breit.
+
+## Erledigt in Version 1.5 (Wünsche vom 25.12.2026)
+
+- **Geschosshöhe ohne Wirkung:** Bei Häusern aus der Adresssuche kamen alle Höhen aus den amtlichen Daten, die Regler für Geschosse, Geschosshöhe und Sockel änderten dort nur die Lage der Fenster. Jetzt heben sie Wände und Dach mit an, auch bei Nachbarhäusern, und „Höhen wieder wie in den Daten“ macht es rückgängig. Ein Test bewegt jeden sichtbaren Regler und prüft, ob sich etwas ändert oder ein Grund daneben steht.
+- **Gründe am Regler:** Passt ein Vordach, eine Gaube, eine Terrasse oder ein Auto nicht, steht das direkt am Regler und nicht nur unten im Ergebnis.
+- **Modellbau:** eigener Modus mit genauem Maßstab (H0, TT, N, Z, 1:100, Spur 0 oder frei), Farben für jedes Bauteil, Fenstern, Türen, Läden und Fachwerk zum Einsetzen, Grundplatte auf Wunsch, eigener Anleitung zum Zusammenbau. Passt ein Haus nicht auf den Drucker, nennt das Programm den Maßstab, der geht.
+- **Ältere Fehler, dabei gefunden und behoben:** Ein tiefer Anbau auf der niedrigen Seite eines Pultdachs wurde schräg abgeschnitten. Die Unterseite hoher Traufen war flacher als 40°. Neben einem Nachbarhaus Wand an Wand steckte die Dachkante gut 1 mm in dessen Wand. An fast geraden Hauswänden ragte die Wand ein Stück ins Dach. Ein Vordach konnte in einem Carport stecken.
 
 ## Erledigt in Version 1.4 (Wünsche vom 24.12.2026, abends)
 
@@ -54,6 +62,7 @@ Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeich
 
 ## Bekannte Grenzen
 
+- Modellbau: Wände sind in jedem Maßstab 2,4 mm dick. In Z fehlen Gauben nah am Dachrand, Fenster unter 66 cm Höhe fallen dort weg. Beides steht in den Hinweisen.
 - Im Baukasten ist ein Haus ein Rechteck mit Anbauten und Querbauten. Andere Grundrisse gibt es nur über die Adresssuche, runde Türme dort als Vieleck.
 - Was die amtlichen Daten nicht kennen, fehlt auch im Modell: meist Gauben, kleine Vordächer, frische Umbauten. Einzelne Dächer sind dort falsch oder nur als Flachdach geschätzt.
 - Weiße Hauswand mitten im Dach gibt es nur, wo sie mit einer Außenwand verbunden ist. Ein Giebel, der ringsum aus dem Dach ragt, bleibt in Dachfarbe.
@@ -68,6 +77,9 @@ Wünsche und offene Punkte. Neue Wünsche aus dem Chat hier und im Wissensspeich
 - Adresssuche nur in Deutschland.
 
 ## Ideen
+
+- **Wintermodus und Halloween-Modus** (Lennart, 25.12.2026, erst einmal nur Idee, Wissensspeicher I-030). Schnee, Weihnachtsfenster und Lichterkette gibt es schon einzeln in Schritt 6
+- **Modellbau, nächste Schritte:** Dachrinnen und Fallrohre, Schornstein als eigenes Teil in eigener Farbe, große Häuser automatisch teilen, Sockelplatte mit Loch für eine LED, ganz einfache Baukörper in 1:500 für Architekten
 
 - **Solaranlage** auf dem Dach
 - **Windfang** mit Tür, Schaukel, Briefkasten

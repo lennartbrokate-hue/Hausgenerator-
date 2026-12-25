@@ -14,8 +14,17 @@ const laengsX = (cs, x0, x1) => lege(prisma(cs, x0, x1), [0, 1, 0], Z, [1, 0, 0]
 /** Prisma aus einer Fläche (x, z), längs y von y0 bis y1. */
 const laengsY = (cs, y0, y1) => lege(prisma(cs, -y1, -y0), [1, 0, 0], Z, [0, -1, 0], [0, 0, 0]);
 
-export const REIHE = { pfannen: 3.2, schiefer: 3.1, reet: 0, blech: 0, glatt: 0 };
-export const STUFE = { pfannen: 0.4, schiefer: 0.3 };
+export const REIHE = { pfannen: 3.2, schiefer: 3.1, reet: 0, blech: 0, glatt: 0 }; // Höhe einer Ziegelreihe
+export const STUFE = { pfannen: 0.4, schiefer: 0.3 }; // so weit steht sie unten vor
+export const BREITE = { pfannen: 3.2, schiefer: 4.2, blech: 6.4 }; // Breite eines Ziegels, Abstand der Falze
+export const FUGE = { pfannen: 0.3, schiefer: 0.25, platte: 0.25 }; // halbe Breite der Fugen
+const LICHT = [REIHE, STUFE, BREITE, FUGE].map((o) => ({ ...o }));
+/** Größe der Ziegel: beim Lichthaus immer gleich, im Modellbau nach dem Maßstab k (mm je m), soweit der Drucker es schafft. Gilt für alles, was danach gebaut wird. */
+export function ziegelmass(k = null) {
+  [REIHE, STUFE, BREITE, FUGE].forEach((o, i) => Object.assign(o, LICHT[i])); if (k == null) return; const g = (m, mind) => Math.max(mind, m * k);
+  Object.assign(REIHE, { pfannen: g(0.34, 1.8), schiefer: g(0.24, 1.8) }); Object.assign(BREITE, { pfannen: g(0.3, 1.6), schiefer: g(0.3, 1.9), blech: g(0.55, 3) }); Object.assign(STUFE, { pfannen: Math.min(0.5, Math.max(0.24, 0.11 * REIHE.pfannen)), schiefer: Math.min(0.35, Math.max(0.2, 0.09 * REIHE.schiefer)) });
+  Object.assign(FUGE, { pfannen: Math.min(0.3, 0.095 * BREITE.pfannen), schiefer: Math.min(0.25, 0.08 * BREITE.schiefer), platte: Math.min(0.25, 0.09 * REIHE.schiefer) });
+}
 
 /** Höhen der Ziegelreihen von der Traufe bis zum First. */
 function hoehen(d) {
@@ -50,9 +59,9 @@ function xEnde(d, i, z) {
 /** Muster der Deckung auf einer Dachfläche; liefert { weg, dazu } als Flächen in (u, v). */
 export function muster(d, F, lv0, breit, start) {
   const rnd = zufall(start), in1 = offset2(F, -0.5, 'Miter'), art = d.deckung, weg = [], dazu = [], u1 = breit + 2, lang = lv0[lv0.length - 1];
-  if (art === 'pfannen') { const B = 3.2; for (let u = 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - 0.3, -1, e * u + 0.3, lang + 1]); }
-  else if (art === 'schiefer') { const B = 4.2; lv0.slice(0, -1).forEach((v, i) => { for (let u = i & 1 ? B / 2 : 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - 0.25, v - 0.15, e * u + 0.25, lv0[i + 1] + 0.15]); }); }
-  else if (art === 'blech') { const B = 6.4; for (let u = B / 2; u < u1; u += B) for (const e of [-1, 1]) dazu.push([e * u - 0.45, 0.6, e * u + 0.45, lang - 0.4]); }
+  if (art === 'pfannen') { const B = BREITE.pfannen, g = FUGE.pfannen; for (let u = 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - g, -1, e * u + g, lang + 1]); }
+  else if (art === 'schiefer') { const B = BREITE.schiefer, g = FUGE.schiefer; lv0.slice(0, -1).forEach((v, i) => { for (let u = i & 1 ? B / 2 : 0; u < u1; u += B) for (const e of u ? [-1, 1] : [1]) weg.push([e * u - g, v - 0.15, e * u + g, lv0[i + 1] + 0.15]); }); }
+  else if (art === 'blech') { const B = BREITE.blech; for (let u = B / 2; u < u1; u += B) for (const e of [-1, 1]) dazu.push([e * u - 0.45, 0.6, e * u + 0.45, lang - 0.4]); }
   else if (art === 'reet') { for (let u = -u1; u < u1; u += 1.7) for (let v = 1 + rnd() * 4; v < lang - 2; v += 2.2 + rnd() * 3) { const l = 3 + rnd() * 5; weg.push([u - 0.25, v, u + 0.25, Math.min(lang - 1, v + l)]); v += l; } }
   return { weg: weg.length ? inter2(rechtecke(weg), in1) : leer2(), dazu: dazu.length ? inter2(rechtecke(dazu), F) : leer2() };
 }
@@ -227,15 +236,19 @@ function schornstein(x, y, bx, by, zu, zo) {
 
 /** Öffnung für ein Dachfenster: Auflage außen, Durchbruch durch die Dachhaut, Tasche für die Haken und ein senkrechter Schacht zum Lichtraum. */
 function fensteroeffnung(F, r) {
-  const { M, c, s, lippe } = F, U = [r.u[0], r.u[1], 0], V = [-r.n[0] * c, -r.n[1] * c, s], N = [r.n[0] * s, r.n[1] * s, c], w0 = F.r0 - F.l0 * c - F.tief, o = ort(r, F.u, w0), O = [o[0], o[1], F.z0 + F.l0 * s], h = M.bo / 2, dd = lippe + 2.4;
+  const { M, c, s, lippe } = F, { ueber = KLICK.ueber, unten = KLICK.unten, tief = 0 } = M, U = [r.u[0], r.u[1], 0], V = [-r.n[0] * c, -r.n[1] * c, s], N = [r.n[0] * s, r.n[1] * s, c], w0 = F.r0 - F.l0 * c - F.tief, o = ort(r, F.u, w0), O = [o[0], o[1], F.z0 + F.l0 * s], h = M.bo / 2, dd = lippe + 2.4;
   const an = (y, z) => [w0 - y * c + z * s, O[2] + y * s + z * c], [a0, za] = an(-0.9, -dd + 0.1), [a1, zb] = an(M.ho + 0.9, -dd + 0.1);
   return [
-    lege(union3([prisma(rechteck(-F.b / 2 - 0.25, -KLICK.unten - 0.25, F.b / 2 + 0.25, M.ho + KLICK.ueber + 0.25), 0, 4), prisma(rechteck(-h, 0, h, M.ho), -lippe - 0.3, 1), prisma(rechteck(-h, -0.9, h, M.ho + 0.9), -dd, -lippe)]), U, V, N, O),
+    lege(union3([prisma(rechteck(-F.b / 2 - 0.25, -unten - 0.25, F.b / 2 + 0.25, M.ho + ueber + 0.25), 0, 4), ...(tief ? [prisma(rechteck(-F.b / 2, -unten, F.b / 2, M.ho + ueber), -tief, 1)] : []), prisma(rechteck(-h, 0, h, M.ho), -lippe - 0.3, 1), prisma(rechteck(-h, -0.9, h, M.ho + 0.9), -dd, -lippe)]), U, V, N, O),
     lege(prisma(poly2([[[a1, -1], [a0, -1], [a0, za], [a1, zb]]]), -F.u - h, -F.u + h), [r.n[0], r.n[1], 0], Z, [-r.u[0], -r.u[1], 0], [r.o[0], r.o[1], 0]),
   ];
 }
 /** Lage eines Dachfensters im Achsenkreuz des Dachs (Achsen X, Y, Z und Ursprung des liegend gedruckten Teils). */
 export function fensterlage(d, F) {
+  if (F.M.tief) { // Modellbau: liegt mit der Rückseite in seiner Tasche
+    if (F.platte) { const L = plattenlage(d), y = F.v - F.M.mitte - F.M.unten, w = (d.form === 'flach' ? d.dick - 0.8 : d.dick) - F.M.tief; return [L.U, L.V, L.N, [0, 1, 2].map((i) => L.U[i] * F.u + L.V[i] * y + L.N[i] * w + L.O[i])]; }
+    const r = rahmen(-d.a, -d.b, d.a, d.b)[['v', 'r', 'h', 'l'][F.ci]], { c, s } = F, l = F.l0 - F.M.unten, o = ort(r, F.u, F.r0 - l * c - F.tief - s * F.M.tief); return [[r.u[0], r.u[1], 0], [-r.n[0] * c, -r.n[1] * c, s], [r.n[0] * s, r.n[1] * s, c], [o[0], o[1], F.z0 + l * s - c * F.M.tief]];
+  }
   if (F.platte) { const L = plattenlage(d), y = F.v - F.M.mitte, oben = (d.form === 'flach' ? d.dick - 0.8 : d.dick) + KLICK.rand, p = (u, v, w) => [0, 1, 2].map((i) => L.U[i] * u + L.V[i] * v + L.N[i] * w + L.O[i]); return [L.U.map((v) => -v), L.V, L.N.map((v) => -v), p(F.u, y, oben)]; }
   const r = rahmen(-d.a, -d.b, d.a, d.b)[['v', 'r', 'h', 'l'][F.ci]], { c, s } = F, w0 = F.r0 - F.l0 * c - F.tief, o = ort(r, F.u, w0 + s * KLICK.rand);
   return [[-r.u[0], -r.u[1], 0], [-r.n[0] * c, -r.n[1] * c, s], [-r.n[0] * s, -r.n[1] * s, -c], [o[0], o[1], F.z0 + F.l0 * s + c * KLICK.rand]];
@@ -283,26 +296,26 @@ export function kappe(d, { gauben = [], kamin = null, start = 5, fenster = [], s
 // ---------------------------------------------------------------------------
 /** Lage der Platte im Achsenkreuz des Dachs: u längs der Traufe, v die Schräge hinauf, w senkrecht dazu. */
 export function plattenlage(d) { const c = Math.cos((d.p * Math.PI) / 180), s = Math.sin((d.p * Math.PI) / 180); return { U: [1, 0, 0], V: [0, c, s], N: [0, -s, c], O: [0, -d.b, 0], lang: (2 * d.b) / c, c, s }; }
-export function dachplatte(d, { kamin = null, glas = false, fenster = [], schnee = false } = {}) {
+export function dachplatte(d, { kamin = null, glas = false, fenster = [], schnee = false } = {}) { // glas: 'offen' = ohne Scheiben
   const Lg = plattenlage(d), o = d.o, x = d.a + o, v0 = -o, v1 = Lg.lang + (d.wand ? -0.3 : o), F = rechteck(-x, v0, x, v1), h = d.dick;
   let K = prisma(F, 0, h); const weg = [], dazu = [];
   if (glas) { // Wintergarten: Glasfelder zwischen Sparren
     const n = Math.max(1, Math.round((2 * d.a) / 9)), f = (2 * d.a - 2 * 1.6 - (n - 1) * 1.4) / n, r = []; for (let i = 0; i < n; i++) { const a = -d.a + 1.6 + i * (f + 1.4); r.push([a, 2.6, a + f, Lg.lang - 1.6]); }
-    weg.push(prisma(rechtecke(r), 1.0, h + 1)); d.glasfelder = { F, Q: rechtecke(r), dick: h, tief: h - 1.0 };
+    weg.push(prisma(rechtecke(r), glas === 'offen' ? -1 : 1.0, h + 1)); d.glasfelder = { F, Q: rechtecke(r), dick: h, tief: h - 1.0 };
   } else if (schnee) { const z = SCHNEE.platte + SCHNEE.aufPlatte; K = union3([prisma(F, 0, z - 0.6), huelle([[0, z - 0.7], [0.6, z]].flatMap(([e, q]) => [[-x + e, v0 + e, q], [x - e, v0 + e, q], [x - e, v1 - (d.wand ? 0 : e), q], [-x + e, v1 - (d.wand ? 0 : e), q]]))]);
   } else if (d.form === 'flach') weg.push(prisma(offset2(F, -(o + W + 0.2)), h - 0.8, h + 1)); // Randaufkantung über den Wänden
   else {
     const art = d.deckung, r = [];
-    if (art === 'blech') { for (let u = 3.2; u < x; u += 6.4) for (const e of [-1, 1]) dazu.push(prisma(rechteck(e * u - 0.45, v0 + 0.6, e * u + 0.45, v1 - 0.6), h - 0.4, h + 0.6)); }
+    if (art === 'blech') { for (let u = BREITE.blech / 2; u < x; u += BREITE.blech) for (const e of [-1, 1]) dazu.push(prisma(rechteck(e * u - 0.45, v0 + 0.6, e * u + 0.45, v1 - 0.6), h - 0.4, h + 0.6)); }
     else if (art === 'pfannen' || art === 'schiefer') {
-      const R = REIHE[art], B = art === 'pfannen' ? 3.2 : 4.2, n = Math.round((v1 - v0) / R), s = (v1 - v0) / n;
-      for (let i = 0; i < n; i++) { if (i) r.push([-x - 1, v0 + i * s - 0.25, x + 1, v0 + i * s + 0.25]); for (let u = art === 'schiefer' && i & 1 ? B / 2 : 0; u < x; u += B) for (const e of u ? [-1, 1] : [1]) r.push([e * u - 0.25, v0 + i * s - 0.02, e * u + 0.25, v0 + (i + 1) * s + 0.02]); }
+      const R = REIHE[art], B = BREITE[art], g = FUGE.platte, n = Math.round((v1 - v0) / R), s = (v1 - v0) / n;
+      for (let i = 0; i < n; i++) { if (i) r.push([-x - 1, v0 + i * s - g, x + 1, v0 + i * s + g]); for (let u = art === 'schiefer' && i & 1 ? B / 2 : 0; u < x; u += B) for (const e of u ? [-1, 1] : [1]) r.push([e * u - g, v0 + i * s - 0.02, e * u + g, v0 + (i + 1) * s + 0.02]); }
       weg.push(prisma(inter2(rechtecke(r), offset2(F, -0.6)), h - 0.4, h + 1));
     }
   }
   // Nut ringsum, oben spitz zulaufend
   weg.push(prisma(federring(d, 0.25), -1, D.plattenFeder + 0.2)); for (let i = 1; i < 8; i++) weg.push(prisma(federring(d, 0.25 - i * 0.1), -1, D.plattenFeder + 0.2 + i * 0.1));
-  for (const f of fenster) { const y = f.v - f.M.mitte, q = f.M.bo / 2, zo = d.form === 'flach' ? h - 0.8 : h; weg.push(prisma(rechteck(f.u - q, y, f.u + q, y + f.M.ho), -1, h + 3), prisma(rechteck(f.u - f.b / 2 - 0.25, y - KLICK.unten - 0.25, f.u + f.b / 2 + 0.25, y + f.M.ho + KLICK.ueber + 0.25), zo, h + 3)); if (zo - f.lippe > 0.05) weg.push(prisma(rechteck(f.u - q, y - 0.9, f.u + q, y + f.M.ho + 0.9), -1, zo - f.lippe)); }
+  for (const f of fenster) { const y = f.v - f.M.mitte, q = f.M.bo / 2, zo = d.form === 'flach' ? h - 0.8 : h; weg.push(prisma(rechteck(f.u - q, y, f.u + q, y + f.M.ho), -1, h + 3), prisma(rechteck(f.u - f.b / 2 - 0.25, y - (f.M.unten ?? KLICK.unten) - 0.25, f.u + f.b / 2 + 0.25, y + f.M.ho + (f.M.ueber ?? KLICK.ueber) + 0.25), zo, h + 3)); if (f.M.tief) weg.push(prisma(rechteck(f.u - f.b / 2, y - f.M.unten, f.u + f.b / 2, y + f.M.ho + f.M.ueber), zo - f.M.tief, h + 3)); if (zo - f.lippe > 0.05) weg.push(prisma(rechteck(f.u - q, y - 0.9, f.u + q, y + f.M.ho + 0.9), -1, zo - f.lippe)); }
   if (d.senkrecht && d.t > 0) weg.push(laengsX(poly2([[[-9, -1], [-d.t, -1], [9 * d.t, 9], [-9, 9]]]), -x - 1, x + 1));
   K = diff3(union3([K, ...dazu]), union3(weg));
   if (kamin) { // steht senkrecht, die Platte liegt beim Drucken schräg dazu

@@ -1,6 +1,10 @@
 // hang.js – das Gelände als schiefe Ebene: Höhe an jeder Stelle, Fenster und Türen am Hang, Untergeschoss auf der Talseite.
 // z = 0 ist der Rasen vor der Haustür, bei Nebengebäuden vor ihrer Tür oder ihrem Tor. Reine Zahlen, mm.
 
+import { DRUCK as D } from '../params.js';
+
+/** So tief steht ein Gebäude unter der Rasenkante: in der Grundplatte. Im Modellbau ohne Platte steht es auf dem Boden. */
+export const einstand = (p) => (p.modus === 'modell' && !p.modell.platte ? 0 : D.rasen);
 /** Höhe des Geländes am Punkt (x, y) in der Lage des Gebäudes. */
 export const gelaende = (P, x, y) => (P.hang ? P.hang.gx * x + P.hang.gy * y + P.hang.c : 0);
 /** Angaben (Steigung nach rechts und hinten in %) als Ebene durch einen Punkt; null bei ebenem Gelände. */
@@ -34,12 +38,12 @@ export function terrasseGeht(P, r, u) { if (!P.hang) return true; const [lo] = v
  * den Garten, sonst schmale Kellerfenster. X = Achsen (Mitten längs der Wand), frei(u, b, v0, v1) prüft den Platz.
  */
 export function kellerfenster(P, r, X, tuer, frei = () => true) {
-  const out = []; if (!P.hang) return out; const { k } = P, decke = kellerdecke(P), fuss = fussboden(P, -1); let offen = tuer;
-  const nimm = (a, u, b, v0, h) => { if (h >= 5.2 && frei(u, b, v0, v0 + h)) { out.push({ a, g: -1, u, b, h, br: Math.max(0, (v0 - fuss) / k) }); return true; } return false; };
+  const out = []; if (!P.hang) return out; const { k, eng } = P, decke = kellerdecke(P), fuss = fussboden(P, -1); let offen = tuer;
+  const nimm = (a, u, b, v0, h) => { if (h >= eng.h + 0.2 && frei(u, b, v0, v0 + h)) { out.push({ a, g: -1, u, b, h, br: Math.max(0, (v0 - fuss) / k) }); return true; } return false; };
   for (const u of X) {
     const hoch = vorDerWand(P, r, u - 0.7 * k, u + 0.7 * k)[1], platz = decke - hoch;
     if (offen && platz > 2.05 * k && nimm('terrasse', u, 1.9 * k, Math.max(fuss, hoch + 0.2), 2.0 * k)) { offen = false; continue; }
-    if (platz > 1.55 * k + 1.6 && nimm('fenster', u, 1.1 * k, decke - 1.25 * k, 1.25 * k)) continue; const h = Math.min(Math.max(0.6 * k, 5.6), platz - 1.8); nimm('fenster', u, 0.95 * k, decke - h, h);
+    if (platz > 1.55 * k + 1.6 && nimm('fenster', u, 1.1 * k, decke - 1.25 * k, 1.25 * k)) continue; const h = Math.min(Math.max(0.6 * k, eng.h + 0.6), platz - eng.sturz); nimm('fenster', u, 0.95 * k, decke - h, h);
   }
   return out;
 }

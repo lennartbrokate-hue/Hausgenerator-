@@ -9,7 +9,7 @@ import { hoehe } from './dachflaechen.js';
 import { kastenVon, flaechenmitte } from './vieleck.js';
 import { ort } from './plan.js';
 import { Q40, PLATTE, deckeBei } from './echtplan.js';
-import { REIHE, STUFE, muster, schornstein, gaube, SCHNEE } from './dach.js';
+import { REIHE, STUFE, BREITE, FUGE, muster, schornstein, gaube, SCHNEE } from './dach.js';
 import { KLICK } from './fenstermasse.js';
 
 const W = D.wand, S = D.dachSpiel, LUFT = 0.3, SCHUERZE = 2.4, Z = [0, 0, 1];
@@ -151,7 +151,8 @@ function hohlkehlen(T) {
     const i = W + LUFT + (e.rein || 0), z = (w) => e.zsa - (e.d - w) * Q40, m = (e.zsb - e.zsa) / e.len, ext = (q, vor) => { if (!q) return S; const s = vor ? kreuz(q.u, e.u) : kreuz(e.u, q.u); return Math.abs(s) < 0.1 ? 0.08 : q.innen && !e.innen ? (s > 0 ? LUFT : i) : q.hebt && s > 0.1 ? (e.innen && q.innen ? LUFT + 0.02 + (q.raus || 0) : T.o + 2) : q.hebt && s < -0.1 ? i : S; }, u0 = -Math.max(ext(e.vor, true), (e.vonA || 0) + S), u1 = e.len + Math.max(ext(e.nach, false), (e.bisB || 0) + S), aus = e.innen ? LUFT + 0.02 + (e.raus || 0) : e.d + 2, // über einer Stufe liegt außen das tiefere Dach
       knapp = (x) => [[e.vor, e.A, 1], [e.nach, e.B, -1]].reduce((k, [q, V, r]) => (e.innen && q && q.innen && r * kreuz(q.u, e.u) > 0.1 ? halb3(k, [-q.n[0], -q.n[1], 0], -skal(q.n, V) - LUFT - 0.02) : k), x); // spitze Ecke zweier Stufen: nicht über die andere hinaus ins tiefere Dach
     if (Math.abs(m) > 1e-6) return knapp(laengs(poly2([[[-i, T.zB - 200], [aus, T.zB - 200], [aus, z(aus)], [-i, z(-i)]]]), e, u0, u1, m));
-    return knapp(laengs(poly2([[[-i, T.zB - 1], [aus, T.zB - 1], [aus, Math.max(T.zB - 0.5, z(aus))], [-i, Math.max(T.zB - 0.5, z(-i))]]]), e, u0, u1));
+    const tief = T.zB - 0.5, w0 = e.d - (e.zsa - tief) / Q40; // w0: dort erreicht die Schräge das Druckbett. Ohne diesen Knick liefe sie flacher als 40°
+    return knapp(laengs(poly2([[[-i, T.zB - 1], [aus, T.zB - 1], [aus, Math.max(tief, z(aus))], ...(w0 > -i && w0 < aus ? [[w0, tief]] : []), [-i, Math.max(tief, z(-i))]]]), e, u0, u1));
   });
 }
 /** Öffnungen in der Schürze unter hohen Traufen: Licht für die Wand dahinter, dazwischen Pfosten neben den Fenstern. */
@@ -186,9 +187,9 @@ function freitragend(M, innen, hoch) {
 
 /** Öffnung für ein Dachfenster in einer Kappe (Hauslage). */
 function fensterloch(F) {
-  const { M, c, s, lippe, n, u } = F, U = [u[0], u[1], 0], V = [-n[0] * c, -n[1] * c, s], N = [n[0] * s, n[1] * s, c], O = F.o, h = M.bo / 2, dd = lippe + 2.4, an = (y, z) => [-y * c + z * s, O[2] + y * s + z * c], [a0, za] = an(-0.9, -dd + 0.1), [a1, zb] = an(M.ho + 0.9, -dd + 0.1);
+  const { M, c, s, lippe, n, u } = F, { ueber = KLICK.ueber, unten = KLICK.unten, tief = 0 } = M, U = [u[0], u[1], 0], V = [-n[0] * c, -n[1] * c, s], N = [n[0] * s, n[1] * s, c], O = F.o, h = M.bo / 2, dd = lippe + 2.4, an = (y, z) => [-y * c + z * s, O[2] + y * s + z * c], [a0, za] = an(-0.9, -dd + 0.1), [a1, zb] = an(M.ho + 0.9, -dd + 0.1);
   return [
-    lege(union3([prisma(rechteck(-F.b / 2 - 0.25, -KLICK.unten - 0.25, F.b / 2 + 0.25, M.ho + KLICK.ueber + 0.25), 0, 4), prisma(rechteck(-h, 0, h, M.ho), -lippe - 0.3, 1), prisma(rechteck(-h, -0.9, h, M.ho + 0.9), -dd, -lippe)]), U, V, N, O),
+    lege(union3([prisma(rechteck(-F.b / 2 - 0.25, -unten - 0.25, F.b / 2 + 0.25, M.ho + ueber + 0.25), 0, 4), ...(tief ? [prisma(rechteck(-F.b / 2, -unten, F.b / 2, M.ho + ueber), -tief, 1)] : []), prisma(rechteck(-h, 0, h, M.ho), -lippe - 0.3, 1), prisma(rechteck(-h, -0.9, h, M.ho + 0.9), -dd, -lippe)]), U, V, N, O),
     lege(prisma(poly2([[[a1, F.zB - 1], [a0, F.zB - 1], [a0, za], [a1, zb]]]), -h, h), [n[0], n[1], 0], Z, [-u[0], -u[1], 0], [O[0], O[1], 0]),
   ];
 }
@@ -244,20 +245,28 @@ export function platteEcht(T, { schnee = false, kamin = null, fenster = [] } = {
   else if (flach) weg.push(prisma(offset2(aufPlatte(L, poly2(T.ringe)), -(W + 0.2)), h - 0.8, h + 1)); // Randaufkantung über den Wänden
   else {
     const art = T.deckung, r = [];
-    if (art === 'blech') { const q = []; for (let u = 3.2; u < Math.max(-x0, x1); u += 6.4) for (const e of [-1, 1]) q.push([e * u - 0.45, y0, e * u + 0.45, y1]); dazu.push(prisma(inter2(rechtecke(q), offset2(F, -0.6)), h - 0.4, h + 0.6)); }
+    if (art === 'blech') { const q = []; for (let u = BREITE.blech / 2; u < Math.max(-x0, x1); u += BREITE.blech) for (const e of [-1, 1]) q.push([e * u - 0.45, y0, e * u + 0.45, y1]); dazu.push(prisma(inter2(rechtecke(q), offset2(F, -0.6)), h - 0.4, h + 0.6)); }
     else if (art === 'pfannen' || art === 'schiefer') {
-      const R = REIHE[art], B = art === 'pfannen' ? 3.2 : 4.2, n = Math.max(1, Math.round((y1 - y0) / R)), s = (y1 - y0) / n; for (let i = 0; i < n; i++) { if (i) r.push([x0 - 1, y0 + i * s - 0.25, x1 + 1, y0 + i * s + 0.25]); for (let u = art === 'schiefer' && i & 1 ? B / 2 : 0; u < Math.max(-x0, x1); u += B) for (const e of u ? [-1, 1] : [1]) r.push([e * u - 0.25, y0 + i * s - 0.02, e * u + 0.25, y0 + (i + 1) * s + 0.02]); }
+      const R = REIHE[art], B = BREITE[art], g = FUGE.platte, n = Math.max(1, Math.round((y1 - y0) / R)), s = (y1 - y0) / n; for (let i = 0; i < n; i++) { if (i) r.push([x0 - 1, y0 + i * s - g, x1 + 1, y0 + i * s + g]); for (let u = art === 'schiefer' && i & 1 ? B / 2 : 0; u < Math.max(-x0, x1); u += B) for (const e of u ? [-1, 1] : [1]) r.push([e * u - g, y0 + i * s - 0.02, e * u + g, y0 + (i + 1) * s + 0.02]); }
       weg.push(prisma(inter2(rechtecke(r), offset2(F, -0.6)), h - 0.4, h + 1));
     }
   }
+  for (const e of T.rand) if (e.brand && e.d === 0 && e.gi > 0.02) { // Traufe an der Wand zum Nachbarhaus: senkrecht abschneiden, sonst ragt die Oberkante der schrägen Platte in das Haus nebenan
+    const n = [e.n[0], e.n[1], 0], skal3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], x = (q, s) => (q && q.d > 0 && s > 0.05 ? q.d + 0.5 : 0.02), S = aufPlatte(L, poly2([streifen(e, -h - 2, 2, x(e.vor, e.vor ? kreuz(e.vor.u, e.u) : 0), x(e.nach, e.nach ? kreuz(e.u, e.nach.u) : 0))]));
+    weg.push(halb3(prisma(S, -1, h + 9), [skal3(L.U, n), skal3(L.V, n), skal3(L.N, n)], (e.A[0] - L.O[0]) * n[0] + (e.A[1] - L.O[1]) * n[1]));
+  }
   weg.push(prisma(federringEcht(T, 0.25), -1, D.plattenFeder + 0.2)); for (let i = 1; i < 8; i++) weg.push(prisma(federringEcht(T, 0.25 - i * 0.1), -1, D.plattenFeder + 0.2 + i * 0.1));
-  for (const f of fenster) { const y = f.v - f.M.mitte, q = f.M.bo / 2, zo = flach ? h - 0.8 : h; weg.push(prisma(rechteck(f.u - q, y, f.u + q, y + f.M.ho), -1, h + 3), prisma(rechteck(f.u - f.b / 2 - 0.25, y - KLICK.unten - 0.25, f.u + f.b / 2 + 0.25, y + f.M.ho + KLICK.ueber + 0.25), zo, h + 3)); if (zo - f.lippe > 0.05) weg.push(prisma(rechteck(f.u - q, y - 0.9, f.u + q, y + f.M.ho + 0.9), -1, zo - f.lippe)); }
+  for (const f of fenster) { const y = f.v - f.M.mitte, q = f.M.bo / 2, zo = flach ? h - 0.8 : h; weg.push(prisma(rechteck(f.u - q, y, f.u + q, y + f.M.ho), -1, h + 3), prisma(rechteck(f.u - f.b / 2 - 0.25, y - (f.M.unten ?? KLICK.unten) - 0.25, f.u + f.b / 2 + 0.25, y + f.M.ho + (f.M.ueber ?? KLICK.ueber) + 0.25), zo, h + 3)); if (f.M.tief) weg.push(prisma(rechteck(f.u - f.b / 2, y - f.M.unten, f.u + f.b / 2, y + f.M.ho + f.M.ueber), zo - f.M.tief, h + 3)); if (zo - f.lippe > 0.05) weg.push(prisma(rechteck(f.u - q, y - 0.9, f.u + q, y + f.M.ho + 0.9), -1, zo - f.lippe)); }
   K = diff3(union3([K, ...dazu]), union3(weg.filter((m) => !m.isEmpty())));
   if (kamin) { const { U, V, N, O } = L, M = schornstein(kamin.x, kamin.y, kamin.b, kamin.t, kamin.zu, kamin.hoch), d = (a) => -(a[0] * O[0] + a[1] * O[1] + a[2] * O[2]), inv = lege(M, [U[0], V[0], N[0]], [U[1], V[1], N[1]], [U[2], V[2], N[2]], [d(U), d(V), d(N)]); K = union3([K, inter3(inv, prisma(rechteck(-999, -999, 999, 999), 1.2, 400))]); }
   if (schnee) return { unten: inter3(K, quader(-999, -999, -1, 999, 999, SCHNEE.platte)), schnee: inter3(K, quader(-999, -999, SCHNEE.platte, 999, 999, 999)) }; return { m: K };
 }
 /** Lage eines Dachfensters am Haus (Achsen X, Y, Z und Ursprung des liegend gedruckten Teils). */
 export function fensterlageEcht(F) {
+  if (F.M.tief) { // Modellbau: liegt mit der Rückseite in seiner Tasche
+    if (F.platte) { const L = plattenachsen(F.T), y = F.v - F.M.mitte - F.M.unten, w = (F.T.p < 0.1 ? PLATTE - 0.8 : PLATTE) - F.M.tief; return [L.U, L.V, L.N, [0, 1, 2].map((i) => L.U[i] * F.u + L.V[i] * y + L.N[i] * w + L.O[i])]; }
+    const { u, n, c, s, o } = F, V = [-n[0] * c, -n[1] * c, s], N = [n[0] * s, n[1] * s, c]; return [[u[0], u[1], 0], V, N, o.map((v, i) => v - V[i] * F.M.unten - N[i] * F.M.tief)];
+  }
   if (F.platte) { const L = plattenachsen(F.T), y = F.v - F.M.mitte, h = (F.T.p < 0.1 ? PLATTE - 0.8 : PLATTE) + KLICK.rand; return [L.U.map((v) => -v), L.V, L.N.map((v) => -v), [0, 1, 2].map((i) => L.U[i] * F.u + L.V[i] * y + L.N[i] * h + L.O[i])]; }
   const { u, n, c, s, o } = F, N = [n[0] * s, n[1] * s, c]; return [[-u[0], -u[1], 0], [-n[0] * c, -n[1] * c, s], N.map((v) => -v), o.map((v, i) => v + N[i] * KLICK.rand)];
 }
@@ -271,10 +280,10 @@ export function wandkronen(P) {
     }
     fest.push(federnEcht(T, 0));
     for (const e of [...T.rand, ...(T.innen || [])]) if (e.schraeg) {
-      const m = (e.wb - e.wa) / e.len, z = (Math.abs(m) > 1e-6 ? e.wa : e.oa) - 0.12, eb = (x) => { const mx = (x.wb - x.wa) / x.len, g = [mx * x.u[0] + Q40 * x.n[0], mx * x.u[1] + Q40 * x.n[1]]; return { g, c: x.wa - skal(g, x.A) }; }, saeule = (q, w0, x) => prisma(poly2([streifen(q, w0, 1, q === e.nach ? x : 0, q === e.nach ? 0 : x)]), T.zB - 60, T.oben + 99), ecke = (q) => (q === e.nach ? kreuz(e.u, q.u) : kreuz(q.u, e.u));
-      const a = (q) => (!q ? 0 : Math.abs(ecke(q)) < 0.1 ? -0.02 : q.hebt ? -W - 1 : ecke(q) > 0.1 && q.art !== 'wand' ? -1 : -0.02); let R = laengs(poly2([[[0.6, z + 0.6 * Q40], [0.6, z + 90], [-W - 0.6, z + 90], [-W - 0.6, z - (W + 0.6) * Q40]]]), e, a(e.vor), e.len - a(e.nach), m); if (Math.abs(m) > 1e-6) R = inter3(R, quader(-900, -900, T.zB, 900, 900, 900));
+      const m = (e.wb - e.wa) / e.len, z = (Math.abs(m) > 1e-6 ? e.wa : e.oa) - 0.12, wi = W + 0.6 + (e.rein || 0), wo = 0.6 + (e.raus || 0), profil = poly2([[[wo, z + wo * Q40], [wo, z + 90], [-wi, z + 90], [-wi, z - wi * Q40]]]), /* rein, raus: So weit weicht eine fast gerade Wand von dieser Kante ab */ eb = (x) => { const mx = (x.wb - x.wa) / x.len, g = [mx * x.u[0] + Q40 * x.n[0], mx * x.u[1] + Q40 * x.n[1]]; return { g, c: x.wa - skal(g, x.A) }; }, saeule = (q, w0, x) => prisma(poly2([streifen(q, w0, 1, q === e.nach ? x : 0, q === e.nach ? 0 : x)]), T.zB - 60, T.oben + 99), ecke = (q) => (q === e.nach ? kreuz(e.u, q.u) : kreuz(q.u, e.u));
+      const a = (q) => (!q ? 0 : Math.abs(ecke(q)) < 0.1 ? -0.02 : q.hebt ? -W - 1 : ecke(q) > 0.1 && q.art !== 'wand' ? -1 : -0.02); let R = laengs(profil, e, a(e.vor), e.len - a(e.nach), m); if (Math.abs(m) > 1e-6) R = inter3(R, quader(-900, -900, T.zB, 900, 900, 900));
       for (const [ab, q, s0] of [[e.vonA, e.vor, 0], [e.bisB, e.nach, 1]]) if (ab > 0 && q && q.art === 'wand') { // die Wand greift hier in eine fremde, höhere: auch dieses Stück abschrägen, die fremde bleibt heil
-        const w = P.waende.find((x) => x.segmente && x.segmente[s0 ? x.segmente.length - 1 : 0].e === e), w2 = w && w.ecken[s0].w; if (!w2) continue; const K = laengs(poly2([[[0.6, z + 0.6 * Q40], [0.6, z + 90], [-W - 0.6, z + 90], [-W - 0.6, z - (W + 0.6) * Q40]]]), e, s0 ? e.len - 0.05 : -ab - 0.05, s0 ? e.len + ab + 0.05 : 0.05, m); R = union3([R, diff3(Math.abs(m) > 1e-6 ? inter3(K, quader(-900, -900, T.zB, 900, 900, 900)) : K, prisma(poly2([[ort(w2.r, -1, -W - 0.02), ort(w2.r, w2.len + 1, -W - 0.02), ort(w2.r, w2.len + 1, 0.02), ort(w2.r, -1, 0.02)]]), T.zB - 60, T.oben + 99))]);
+        const w = P.waende.find((x) => x.segmente && x.segmente[s0 ? x.segmente.length - 1 : 0].e === e), w2 = w && w.ecken[s0].w; if (!w2) continue; const K = laengs(profil, e, s0 ? e.len - 0.05 : -ab - 0.05, s0 ? e.len + ab + 0.05 : 0.05, m); R = union3([R, diff3(Math.abs(m) > 1e-6 ? inter3(K, quader(-900, -900, T.zB, 900, 900, 900)) : K, prisma(poly2([[ort(w2.r, -1, -W - 0.02), ort(w2.r, w2.len + 1, -W - 0.02), ort(w2.r, w2.len + 1, 0.02), ort(w2.r, -1, 0.02)]]), T.zB - 60, T.oben + 99))]);
       }
       for (const q of [e.vor, e.nach]) if (q && q.art !== 'wand' && ecke(q) > 0.1) { // vorspringende Ecke: Wo die Wand um die Ecke höher ist, bleibt sie stehen. Hat sie selbst eine Schräge, gilt an jeder Stelle die höhere von beiden
         if (!q.hebt) { if ((q === e.nach ? q.oa : q.ob) > Math.max(T.zB + 0.05, (q === e.nach ? e.ob : e.oa) - 0.3)) R = diff3(R, saeule(q, -W - 0.15, 0.1)); continue; }

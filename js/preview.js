@@ -72,7 +72,7 @@ export class Buehne {
     } else this.r.render(this.szene, this.kam);
   }
 
-  leeren() { if (this.blink) { this.szene.remove(this.blink); this.blink = null; } this.gruppe.clear(); this.lampen.clear(); for (const g of this.geos) g.dispose(); for (const t of this.texturen) t.dispose(); this.geos = []; this.texturen = []; this.leucht = []; }
+  leeren() { if (this.blink) { this.szene.remove(this.blink); this.blink = null; } this.gruppe.clear(); this.lampen.clear(); for (const g of this.geos) g.dispose(); for (const t of this.texturen) t.dispose(); this.geos = []; this.texturen = []; this.leucht = []; this.wandbilder = null; }
   /** Farbe als Kunststoff. dach = true: Das Fensterlicht trifft nur Flächen, die nach unten zeigen (Dachüberstände). */
   stoff(hex, dach = false) {
     const f = anzeige(hex), id = f + (dach ? 'd' : '');
@@ -123,6 +123,13 @@ export class Buehne {
     const t = new THREE.DataTexture(b.data, b.w, b.h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; this.texturen.push(t);
     const m = new THREE.MeshStandardMaterial({ color: anzeige(hex), roughness: 0.82, flatShading: true, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0 }); m.userData.tag = m.color.clone(); nurVonUnten(m, '0.3', true); this.leucht.push(m); return m;
   }
+  /** Wand im Modellbau: Farbe des Filaments mit den Fugen aus dem Wandbild. */
+  wandstoff(b, hex) {
+    this.wandbilder ||= new Map(); let t = this.wandbilder.get(b); if (!t) { t = new THREE.DataTexture(b.data, b.w, b.h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; this.texturen.push(t); this.wandbilder.set(b, t); }
+    return nurVonUnten(new THREE.MeshStandardMaterial({ color: anzeige(hex), roughness: 0.82, metalness: 0, flatShading: true, map: t }), '0.6');
+  }
+  /** Fensterscheibe im Modellbau: glatt, bei Licht leuchtet sie warm. */
+  glas(hex) { const m = new THREE.MeshStandardMaterial({ color: anzeige(hex), roughness: 0.18, metalness: 0.05, flatShading: true, emissive: 0xffb050, emissiveIntensity: 0 }); m.userData.tag = m.color.clone(); m.userData.glimm = 0.95; nurVonUnten(m, '0.3'); this.leucht.push(m); return m; }
   netz(g, stoff, M) { const m = new THREE.Mesh(g, stoff); if (M) { m.matrixAutoUpdate = false; m.matrix.fromArray(M); m.matrixWorldNeedsUpdate = true; } m.castShadow = true; m.receiveShadow = true; return m; }
 
   /** art: 'haus' oder 'platte'. */
@@ -137,17 +144,17 @@ export class Buehne {
       });
       const w = sp * ab - 26, h = Math.ceil(n / sp) * ab - 26; this.kasten = { c: [w / 2, BETT - h / 2, 0], w, h: 40, t: h, z0: 0 };
     } else {
-      for (const t of erg.teile) {
-        const M = t.lage, ab = this.gruppe.children.length, nr = /-n(\d+)$/.exec(t.id), gehoert = nr ? +nr[1] : /^(haus|dach|front|fenster|balkon|vordach|carport)/.test(t.id) ? 0 : null, fertig = () => { for (const m of this.gruppe.children.slice(ab)) m.userData.bau = gehoert; };
-        if (t.waende) { const X = t.matrix; t.waende.forEach((w, i) => { if (w.positions.length) this.gruppe.add(this.netz(this.geo(w), this.leuchtstoff(t.bilder[i], F[t.farbe]), X)); }); this.gruppe.add(this.netz(this.geo({ positions: t.positionsHaus, indices: t.rest }), this.stoff(F[t.farbe]), X)); fertig(); continue; }
+      const scheibe = {}; for (const t of erg.teile) {
+        const M = t.lage, ab = this.gruppe.children.length, nr = /-n(\d+)$/.exec(t.id), gehoert = nr ? +nr[1] : /^(haus|dach|front|fenster|balkon|vordach|carport|scheibe|tuer|tor|laden|gitter)/.test(t.id) ? 0 : null, fertig = () => { for (const m of this.gruppe.children.slice(ab)) m.userData.bau = gehoert; };
+        if (t.waende) { const X = t.matrix; t.waende.forEach((w, i) => { if (w.positions.length) this.gruppe.add(this.netz(this.geo(w), t.farbig ? this.wandstoff((t.bilder || erg.teile.find((q) => q.id === t.bildVon).bilder)[i], F[t.farbe]) : this.leuchtstoff(t.bilder[i], F[t.farbe]), X)); }); this.gruppe.add(this.netz(this.geo({ positions: t.positionsHaus, indices: t.rest }), this.stoff(F[t.farbe]), X)); fertig(); continue; }
         if (t.bild) { const g = this.geo({ positions: t.positions, indices: t.indices, uv: t.uv }); const m = this.netz(g, this.leuchtstoff(t.bild, F[t.farbe]), M); this.gruppe.add(m); this.dachteile.push([m, M]); fertig(); continue; }
-        const m = this.netz(this.geo(t), t.gruppe === 'schnee' && !t.dunkel ? this.schnee(F[t.farbe]) : this.stoff(F[t.farbe], t.id.startsWith('dach')), M); this.gruppe.add(m); fertig(); if (/^dach(-schnee)?(-n\d+)?$/.test(t.id)) this.dachteile.push([m, M]);
+        const m = this.netz(this.geo(t), t.gruppe === 'schnee' && !t.dunkel ? this.schnee(F[t.farbe]) : t.gruppe === 'glas' ? (scheibe[t.farbe] ||= this.glas(F[t.farbe])) : this.stoff(F[t.farbe], t.id.startsWith('dach') || t.gruppe === 'einsatz'), M); this.gruppe.add(m); fertig(); if (/^dach(-schnee)?(-n\d+)?$/.test(t.id) || (erg.modell && /^(front|fenster)/.test(t.id))) this.dachteile.push([m, M]);
       }
       const q = erg.platte, z0 = erg.unten; this.kasten = { c: [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (z0 + erg.oben) / 2], w: q.x1 - q.x0, t: q.y1 - q.y0, h: erg.oben - z0, z0, P: erg.umriss };
       // Schein der Fenster auf Garten und Dachunterseiten
       for (const l of erg.lampen) { const p = new THREE.PointLight(0xffa552, 0, 130, 1.25); p.position.set(l.x, l.y, l.z); p.userData.i = l.i; this.lampen.add(p); }
       const k = new THREE.PointLight(0xffb060, 0, 260, 1.0); k.userData.i = 1.2; k.position.set(0, 0, 24); this.lampen.add(k);
-      this.gruppe.add(...erg.kerzen.map((q) => this.kerze(...q)));
+      if (erg.kerzen.length) this.gruppe.add(...erg.kerzen.map((q) => this.kerze(...q)));
     }
     this.sicht = art; if (this.marke) this.marke.visible = art !== 'platte'; const K = this.kasten, gr = Math.max(K.w, K.t, K.h);
     for (const b of [this.boden, this.nachtboden]) b.position.set(K.c[0], K.c[1], K.z0 - (art === 'platte' ? 3.1 : 0.02));

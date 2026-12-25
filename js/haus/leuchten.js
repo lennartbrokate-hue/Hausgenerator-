@@ -68,6 +68,13 @@ export function leuchtbild(P, flaeche, px = 4) {
   return { data, w: W, h: H, x0: 0, y0, px, mittel: nu ? unten / nu / 3 : summe / (W * H * 3) };
 }
 
+/** Bild einer Wand im Modellbau: Fugen von Klinker und Brettern als feine dunkle Linien. Im Netz der Vorschau fehlen sie, weil es sonst zu groß würde. */
+export function wandbild({ w, f }) {
+  const zs = [...w.umriss, ...(w.zusatz || []).flat()].map((q) => q[1]), y0 = Math.min(...zs), y1 = Math.max(...zs), leer = !f.fugen || f.fugen.isEmpty(), px = leer ? 0.25 : Math.min(6, 2400 / Math.max(w.len, y1 - y0)), W = Math.max(2, Math.ceil(w.len * px)), H = Math.max(2, Math.ceil((y1 - y0) * px)), data = new Uint8Array(W * H * 4).fill(255);
+  if (!leer) { const T = new Float32Array(W * H); rastern(T, W, H, 0, y0, px, f.fugen.toPolygons(), 1); for (let i = 0; i < W * H; i++) { const v = 255 * (1 - 0.42 * Math.min(1, Math.max(0, T[i]))); data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = v; } }
+  return { data, w: W, h: H, x0: 0, y0, px };
+}
+
 /** Leuchtbild einer Gaubenfront (liegende Scheibe). */
 export function frontbild(P, teil, px = 5) {
   const g = teil.front, b = g.F.bounds(), x0 = b.min[0], yy0 = b.min[1], W = Math.ceil((b.max[0] - x0) * px), H = Math.ceil((b.max[1] - yy0) * px), T = new Float32Array(W * H).fill(g.dick), data = new Uint8Array(W * H * 4);

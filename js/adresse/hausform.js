@@ -6,7 +6,7 @@
 // dem Baukasten gut genug, gehen Grundriss und Dachflächen unverändert ins Modell (echtDaten).
 import { normalize, SEITENFOLGE, NEIGUNG, ANBAUDACH } from '../params.js';
 import { bauplan, nebenbau, wert } from '../haus/plan.js';
-import { dachAm } from '../haus/nachbarn.js';
+import { dachAm, strecken } from '../haus/nachbarn.js';
 import { dachkoerperVon } from '../haus/dacherkennung.js';
 import { hoehe, kanten, kantenkarte } from '../haus/dachflaechen.js';
 import { drin, kastenVon } from '../haus/vieleck.js';
@@ -209,10 +209,7 @@ export function echtDaten(g, t, vorn, andere = []) {
   if (nah.length) {
     const { gegen } = kantenkarte(N); for (const f of N.F) for (const [a, c] of kanten(f)) {
       if (gegen(a, c) != null) continue; const A = N.V[a], B = N.V[c], L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = Math.max(2, Math.round(L / 0.5)), d = L / n, H = Array.from({ length: n }, (_, i) => hoch(A[0] + u[0] * (i + 0.5) * d + u[1] * 0.35, A[1] + u[1] * (i + 0.5) * d - u[0] * 0.35));
-      for (let i = 0; i < n; i++) { // Strecken, auf denen die Höhe des Nachbarn geradlinig verläuft
-        if (H[i] <= 1.8) continue; let j = i; while (j + 1 < n && H[j + 1] > 1.8 && H.slice(i, j + 2).every((h, q) => Math.abs(h - H[i] - ((H[j + 1] - H[i]) * q) / (j + 1 - i)) < 0.3)) j++; const st = j > i ? (H[j] - H[i]) / (j - i) / 2 : 0, von = i * d, bis = (j + 1) * d;
-        if (bis - von > 0.3) nb.push([A[0] + u[0] * von - cx, A[1] + u[1] * von - cy, A[0] + u[0] * bis - cx, A[1] + u[1] * bis - cy, H[i] - st, H[j] + st].map(r2)); i = j;
-      }
+      for (const [von, bis, h0, h1] of strecken(H, d)) nb.push([A[0] + u[0] * von - cx, A[1] + u[1] * von - cy, A[0] + u[0] * bis - cx, A[1] + u[1] * bis - cy, h0, h1].map(r2));
     }
   }
   const r3 = (v) => Math.round(v * 1e3) / 1e3, r5 = (v) => Math.round(v * 1e5) / 1e5, c = Math.cos(w), s = Math.sin(w);

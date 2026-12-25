@@ -103,6 +103,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .hint { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .hint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .hint:empty { display: none; }
+.hint.fehlt { color: var(--warn); }
 .achtung { color: var(--bad); font-weight: 600; }
 .hint button.link { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 #fassung { margin: 0 0 12px; }
@@ -138,6 +139,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .seg.umbruch { flex-wrap: wrap; }
 .seg.umbruch button { flex: 1 0 21%; }
 .seg.drei button { flex-basis: 30%; }
+.massstab button { min-height: 50px; line-height: 1.2; } .massstab small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink-3); }
+#rMassstab .wert { padding: 0 4px 0 10px; } #rMassstab .wert input { width: 54px; text-align: left; }
 
 /* Farben */
 .faecher { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }

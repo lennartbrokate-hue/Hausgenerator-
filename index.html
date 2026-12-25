@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a2989">
 <title>Hausgenerator</title>
-<meta name="description" content="Das eigene Haus als Lichthaus: im Baukasten oder über die Adresse gestalten und als Druckdatei für den 3D-Drucker laden.">
+<meta name="description" content="Das eigene Haus als Lichthaus oder als Modell für die Modellbahn: im Baukasten oder über die Adresse gestalten und als Druckdatei für den 3D-Drucker laden.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a2989'/%3E%3Cpath d='M16 5 5 14.5h3V26h16V14.5h3z' fill='%23fff'/%3E%3Cpath d='M12 16.5h3.4v3.4H12zM16.6 16.5H20v3.4h-3.4zM12 21.1h3.4v3.4H12zM16.6 21.1H20v3.4h-3.4z' fill='%23ffb44a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fira-sans@5.3.1/latin-400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/fira-sans@5.3.1/latin-500.css">
@@ -53,6 +53,14 @@
     <div class="bauwahl" id="bauwahl" role="group" aria-label="Welches Gebäude bearbeitest du?" hidden><span>Bearbeiten:</span><div class="chips" id="bauChips"></div></div>
     <div class="leiste-inhalt" id="inhalt">
       <details class="step" id="st1" open><summary><span class="no">1</span><b>Haus</b><small data-sum="1"></small></summary>
+        <p class="sublabel">Was soll es werden?</p><div class="seg" data-wahl="modus" id="modus"></div>
+        <p class="hint" data-nur="licht">Weiße Wände, die warm leuchten, mit Platz für ein LED-Teelicht und einem kleinen Garten.</p>
+        <div data-nur="modell" hidden>
+          <p class="hint">Genau im Maßstab und in Farbe. Fenster, Türen und Läden druckst du einzeln und setzt sie ein.</p>
+          <p class="sublabel">Maßstab</p><div class="seg umbruch drei massstab" data-wahl="modell.massstab" id="massstaebe"></div>
+          <div data-regler="modell.massstab" data-t="Eigener Maßstab" data-min="20" data-max="250" data-step="1" data-e=" " id="rMassstab"></div>
+          <p class="hint" id="modellMass"></p><p class="hint fehlt" data-grund="zugross" hidden></p><button class="btn quiet small" id="btnMassstab" hidden></button>
+        </div>
         <p class="sublabel">Dein Haus über die Adresse</p>
         <form class="suche" id="adressform"><input class="input" id="adresse" type="text" autocomplete="street-address" placeholder="Straße Hausnummer, Ort" aria-label="Adresse"><button class="btn" id="btnSuche">Suchen</button></form>
         <div id="treffer"></div>
@@ -70,6 +78,7 @@
         <div data-regler="haus.ks" data-t="Kniestock" data-h="Wand über der obersten Decke" data-min="0" data-max="2" data-step="0.05" data-e="m" id="rKs"></div>
         <div data-regler="haus.sh" data-t="Sockel" data-h="Fußboden über dem Rasen" data-min="0" data-max="1.5" data-step="0.05" data-e="m" id="rSh"></div>
         <p class="hint" id="hoeheHinweis"></p>
+        <button class="btn quiet small" id="hoeheZurueck" hidden>Höhen wieder wie in den Daten</button>
       </details>
 
       <details class="step" id="st3"><summary><span class="no">3</span><b>Dach</b><small data-sum="3"></small></summary>
@@ -82,10 +91,11 @@
         <div class="opts" id="dachform"></div>
         <div data-regler="dach.neigung" data-t="Dachneigung" data-min="3" data-max="75" data-step="1" data-e="°" id="rNeigung"></div>
         <div id="dachrichtung"></div>
-        <div data-regler="dach.ueber" data-t="Dachüberstand" data-min="0" data-max="1" data-step="0.05" data-e="m"></div>
+        <div data-regler="dach.ueber" data-t="Dachüberstand" data-min="0" data-max="1" data-step="0.05" data-e="m" id="rUeber"></div>
+        <p class="hint" id="ueberHinweis" hidden>An der Dachkante steht ein Nachbarhaus Wand an Wand. Deshalb steht dieses Dach nirgends über.</p>
         <p class="sublabel">Dachdeckung</p><div class="seg umbruch" data-wahl="dach.deckung" id="deckung"></div>
         <p class="sublabel">Gauben</p><div id="gauben"></div><div class="knopfreihe" id="gaubeNeu"></div>
-        <div id="fensterTeil"><p class="sublabel">Dachfenster <small>leuchten und werden ins Dach geklickt</small></p><div id="dachfenster"></div><div class="knopfreihe"><button class="btn quiet small" id="dachfensterNeu">+ Dachfenster</button></div></div>
+        <div id="fensterTeil"><p class="sublabel">Dachfenster <small data-nur="licht">leuchten und werden ins Dach geklickt</small><small data-nur="modell" hidden>werden ins Dach geklebt</small></p><div id="dachfenster"></div><div class="knopfreihe"><button class="btn quiet small" id="dachfensterNeu">+ Dachfenster</button></div></div>
         <label class="haken"><input type="checkbox" data-haken="schornstein.an"> Schornstein</label>
         <div id="kaminOrt"><div data-regler="schornstein.x" data-t="Schornstein links – rechts" data-min="0.05" data-max="0.95" data-step="0.01"></div><div data-regler="schornstein.y" data-t="Schornstein vorn – hinten" data-min="0.1" data-max="0.9" data-step="0.01"></div></div>
       </details>
@@ -95,8 +105,9 @@
         <div id="fassadeEigen">
         <p class="sublabel" id="matUntenT">Erdgeschoss</p><div class="seg" data-wahl="fassade.unten" id="matUnten"></div>
         <p class="sublabel" id="matObenT">Darüber und im Giebel</p><div class="seg" data-wahl="fassade.oben" id="matOben"></div>
+        <div data-nur="modell" hidden><p class="sublabel">Farbe der Wände <small>antippen zum Ändern</small></p><div class="faecher" id="wandfaecher"></div><div class="palette" id="wandpalette" hidden></div></div>
         <p class="sublabel">Fensterform</p><div class="seg umbruch" data-wahl="fassade.fenster" id="fensterart"></div>
-        <label class="haken"><input type="checkbox" data-haken="fassade.laeden"> Fensterläden <small>wo Platz ist</small></label>
+        <label class="haken" id="hakenLaeden"><input type="checkbox" data-haken="fassade.laeden"> Fensterläden <small>wo Platz ist</small></label>
         </div>
         <p class="sublabel">Fenster und Türen auf der Seite</p><div class="seg" id="seite"></div>
         <div id="seitenfeld"></div>
@@ -108,7 +119,7 @@
         <div id="anbauten"></div>
         <div id="balkone"></div>
         <div class="knopfreihe" id="anbauNeu"></div>
-        <p class="sublabel">Vordach über der Haustür</p><div class="seg" data-wahl="vordach" id="vordach"></div>
+        <p class="sublabel">Vordach über der Haustür</p><div class="seg" data-wahl="vordach" id="vordach"></div><p class="hint fehlt" data-grund="vordach" hidden></p>
         </div>
         <p class="sublabel">Frei auf dem Grundstück</p>
         <div id="grundstueck" class="grundstueck" hidden></div>
@@ -116,42 +127,56 @@
         <div class="knopfreihe" id="nebenNeu"></div>
       </details>
 
-      <details class="step" id="st6"><summary><span class="no">6</span><b>Garten, Hang, Winter, Schrift</b><small data-sum="6"></small></summary>
-        <div data-regler="garten.rand" data-t="Garten ums Haus" data-min="0.8" data-max="4" data-step="0.1" data-e="m"></div>
+      <details class="step" id="st6"><summary><span class="no">6</span><b id="st6Titel">Garten, Hang, Winter, Schrift</b><small data-sum="6"></small></summary>
+        <label class="haken" data-nur="modell" hidden><input type="checkbox" data-haken="modell.platte"> Grundplatte mit Garten</label><p class="hint" data-nur="ohneplatte" hidden>Ohne Grundplatte steht das Haus direkt auf deiner Anlage.</p>
+        <div data-nur="platte"><div data-regler="garten.rand" data-t="Garten ums Haus" data-min="0.8" data-max="4" data-step="0.1" data-e="m"></div></div>
         <p class="sublabel">Hang <small>von der Haustür aus gesehen</small></p>
         <div data-regler="garten.hang.y" data-t="Steigt nach hinten" data-h="mit Minus: fällt nach hinten ab" data-min="-35" data-max="35" data-step="1" data-e="%"></div>
         <div data-regler="garten.hang.x" data-t="Steigt nach rechts" data-h="mit Minus: fällt nach rechts ab" data-min="-35" data-max="35" data-step="1" data-e="%"></div>
         <p class="hint" id="hangHinweis"></p>
+        <div data-nur="platte">
         <label class="haken"><input type="checkbox" data-haken="garten.weg"> Weg zur Haustür und Einfahrt</label>
-        <label class="haken"><input type="checkbox" data-haken="garten.terrasse"> Terrasse hinter dem Haus</label>
+        <label class="haken"><input type="checkbox" data-haken="garten.terrasse"> Terrasse hinter dem Haus</label><p class="hint fehlt" data-grund="terrasse" hidden></p>
         <p class="sublabel">Rund um das Grundstück</p><div class="seg" data-wahl="garten.grenze" id="grenze"></div>
-        <p class="sublabel">Auto <small>in der Einfahrt oder unter dem Carport</small></p><div class="seg" data-wahl="garten.auto" id="auto"></div>
+        <p class="sublabel">Auto <small>in der Einfahrt oder unter dem Carport</small></p><div class="seg" data-wahl="garten.auto" id="auto"></div><p class="hint fehlt" data-grund="auto" hidden></p>
         <p class="sublabel">Bäume</p><div class="seg" data-wahl="garten.baeume" id="baeume"></div>
         <button class="btn quiet small" id="btnBaeume">Bäume neu verteilen</button>
-        <p class="sublabel">Winter und Weihnachten</p>
-        <label class="haken"><input type="checkbox" data-haken="winter.schnee"> Schnee auf Dach und Garten</label>
-        <label class="haken"><input type="checkbox" data-haken="winter.fenster"> Weihnachtsfenster <small>Baum, Stern, Schwibbogen, Kranz an der Tür</small></label>
+        </div>
+        <p class="sublabel"><span data-nur="licht">Winter und Weihnachten</span><span data-nur="modell" hidden>Winter</span></p>
+        <label class="haken"><input type="checkbox" data-haken="winter.schnee"> <span data-nur="platte">Schnee auf Dach und Garten</span><span data-nur="ohneplatte" hidden>Schnee auf dem Dach</span></label>
+        <div data-nur="licht">
+        <label class="haken"><input type="checkbox" data-haken="winter.fenster"> Weihnachtsfenster <small>Baum, Stern, Schwibbogen, Kranz an der Tür</small></label><p class="hint fehlt" data-grund="weihnacht" hidden></p>
         <label class="haken"><input type="checkbox" data-haken="winter.kette"> Lichterkette unter dem Dachrand <small>kleine Lichtpunkte</small></label>
+        </div>
+        <div data-nur="platte">
         <label class="field"><span>Schrift vorn am Sockel <small>Name, Ort oder Datum</small></span><input class="input" data-text="text.vorn" type="text" maxlength="32" autocomplete="off"></label>
-        <label class="field"><span>Hausnummer <small>leuchtet neben der Tür</small></span><input class="input" data-text="text.nummer" type="text" maxlength="4" autocomplete="off"></label>
+        <label class="field" data-nur="licht"><span>Hausnummer <small>leuchtet neben der Tür</small></span><input class="input" data-text="text.nummer" type="text" maxlength="4" autocomplete="off"></label>
         <label class="field"><span>Widmung auf der Unterseite <small>Zeile 1</small></span><input class="input" data-text="text.unten1" type="text" maxlength="34" autocomplete="off"></label>
         <label class="field"><span>Widmung auf der Unterseite <small>Zeile 2</small></span><input class="input" data-text="text.unten2" type="text" maxlength="34" autocomplete="off"></label>
+        </div>
       </details>
 
       <details class="step" id="st7"><summary><span class="no">7</span><b>Farben und Druck</b><small data-sum="7"></small></summary>
         <p class="sublabel">Farben <small>antippen zum Ändern</small></p>
         <div class="faecher" id="faecher"></div>
         <div class="palette" id="palette" hidden></div>
+        <p class="hint" data-nur="modell" id="farbHinweis" hidden></p>
+        <div data-nur="licht">
         <p class="hint">Wände und Fenster sind immer Jadeweiß, damit das Licht durchscheint.</p>
-        <div data-regler="groesse" data-t="Größe" data-h="längste Hausseite" data-min="80" data-max="180" data-step="5" data-e="mm"></div>
+        <div data-regler="groesse" data-t="Größe" data-h="längste Hausseite" data-min="80" data-max="180" data-step="5" data-e="mm"></div><p class="hint fehlt" data-grund="groesse" hidden></p>
         <p class="hint" id="massstab"></p>
-        <label class="haken"><input type="checkbox" data-haken="licht.teelicht"> Mulde für ein LED-Teelicht</label>
-        <label class="haken"><input type="checkbox" data-haken="licht.kabel"> Kabelausgang <small>für Lichterkette oder USB-LED</small></label>
-        <label class="haken"><input type="checkbox" data-haken="licht.gardinen"> Vorhänge und Figuren im Fenster <small>nur bei Licht zu sehen</small></label>
+        <label class="haken"><input type="checkbox" data-haken="licht.teelicht"> Mulde für ein LED-Teelicht</label><p class="hint fehlt" data-grund="licht" hidden></p>
+        <label class="haken"><input type="checkbox" data-haken="licht.kabel"> Kabelausgang <small>für Lichterkette oder USB-LED</small></label><p class="hint fehlt" data-grund="kabel" hidden></p>
+        <label class="haken"><input type="checkbox" data-haken="licht.gardinen"> Vorhänge und Figuren im Fenster <small>nur bei Licht zu sehen</small></label><p class="hint fehlt" data-grund="figuren" hidden></p>
         <button class="btn quiet small" id="btnFenster">Fenster neu dekorieren</button>
-        <p class="sublabel">Schichthöhe der Hauswände</p><div class="seg" data-wahl="druck.schicht" id="schicht"></div>
+        </div>
+        <p class="sublabel">Schichthöhe <span data-nur="licht">der Hauswände</span><span data-nur="modell" hidden>von Wänden und Dächern</span></p><div class="seg" data-wahl="druck.schicht" id="schicht"></div>
+        <p class="hint" data-nur="modell" hidden>Klinkerfugen und kleine Maßstäbe werden mit 0,12 mm feiner, der Druck dauert dann länger.</p>
+        <p class="hint" data-nur="ohneplatte" hidden>Ohne Grundplatte stehen Hersteller und Charge nicht auf dem Modell. Beim Verkauf gehören sie auf die Verpackung.</p>
+        <div data-nur="platte">
         <label class="field"><span>Hersteller <small>steht auf der Unterseite</small></span><input class="input" data-text="hersteller" type="text" maxlength="40" autocomplete="off"></label>
         <label class="field"><span>Charge <small>leer: Datum-P1S</small></span><input class="input" data-text="charge" id="charge" type="text" maxlength="24" autocomplete="off"></label>
+        </div>
       </details>
 
       <section id="ergebnis" class="ergebnis" hidden>
@@ -164,6 +189,7 @@
           <button class="btn quiet" id="dlRep">Prüfbericht (.txt)</button>
           <button class="btn quiet" id="dlBild">Bild bei Licht (.png)</button>
         </div>
+        <div id="einsaetze" hidden><h2>Teile zum Einsetzen</h2><dl class="zusammenfassung" id="einsatzliste"></dl></div>
         <h2>Zusammenbau</h2>
         <ul id="bau" class="bau"></ul>
       </section>

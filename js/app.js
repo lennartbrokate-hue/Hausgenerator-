@@ -7,16 +7,18 @@ import { bauplan, nebenbau, wandhoehe, GEGENUEBER } from './haus/plan.js';
 import { firstlage, dachseiten, passt, stelleAuf, wandBei } from './haus/echtplan.js';
 import { eckig } from './haus/lage.js';
 import { gelaende } from './haus/hang.js';
+import { dachauswahl, andereDachform, andereDachwerte } from './haus/dachwahl.js';
+import { dachbild } from './dachbild.js';
 import { Adresssuche } from './adresse/suche.js';
 import { mitHaustuer } from './adresse/hausform.js';
 import {
-  VERSION, PALETTE, HAUSFARBE, SEITEN, DACHFORMEN, NEIGUNG, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, BAEUME, SCHICHTEN, VORLAGEN, NEBEN, NEBENMASSE, VORDACH, GRENZE, AUTOS,
-  MAX_GAUBEN, MAX_ANBAUTEN, MAX_BALKONE, MAX_OEFFNUNGEN, MAX_NEBEN, MAX_DACHFENSTER, farbeVon, ausVorlage, andereFassung, normalize, normNeben, normOeffnung, fmt, hangText, safeName, standardCharge,
+  VERSION, PALETTE, HAUSFARBE, SEITEN, DACHFORMEN, NEIGUNG, NEIGUNG_ECHT, DECKUNGEN, FASSADEN, FENSTERARTEN, OEFFNUNGEN, GAUBEN, ANBAUTEN, ANBAUDACH, ANBAUNEIGUNG, BAEUME, SCHICHTEN, VORLAGEN, NEBEN, NEBENMASSE, VORDACH, GRENZE, AUTOS,
+  MAX_GAUBEN, MAX_ANBAUTEN, MAX_BALKONE, MAX_OEFFNUNGEN, MAX_NEBEN, MAX_DACHFENSTER, farbeVon, anzeige, ausVorlage, andereFassung, normalize, normNeben, normOeffnung, fmt, hangText, safeName, standardCharge,
 } from './params.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'hausgenerator.projekt';
-const S = { p: null, erg: null, sicht: 'haus', licht: false, offen: false, seite: 'v', wahl: null, nb: null, farbe: null, worker: null, lauf: 0, uhr: null, alt: [], gruppe: null, buehne: null, bereit: false, plan: null, frist: 0, fehler: false };
+const S = { p: null, erg: null, sicht: 'haus', licht: false, offen: false, seite: 'v', wahl: null, nb: null, farbe: null, worker: null, lauf: 0, uhr: null, alt: [], gruppe: null, buehne: null, bereit: false, plan: null, frist: 0, fehler: false, teil: null, teile: [] };
 const klein = () => window.matchMedia('(max-width: 900px)').matches;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const GEBAEUDE = /^(haus|dach|gauben|dachfenster|schornstein|fassade|seiten|anbauten|balkone|vordach)(\.|$)/;
@@ -24,9 +26,13 @@ const GEBAEUDE = /^(haus|dach|gauben|dachfenster|schornstein|fassade|seiten|anba
 const bau = () => (S.nb == null ? S.p : S.p.neben[S.nb]);
 /** Sein Bauplan. */
 const plan = () => (S.nb == null ? S.plan : S.plan.nebenBau[S.nb]);
+/** Der gewählte Dachteil eines Hauses aus der Adresssuche (Schlüssel S.teil, siehe haus/dachwahl.js). */
+const dachteil = () => S.teile.find((k) => k.key === S.teil);
+/** Dach eines Hauses aus der Adresssuche ändern; fn bekommt das Haus und liefert das neue oder null. */
+const dachAendern = (fn) => { const q = bau(), h = fn(q.haus); if (h) q.haus = h; else melde('Das geht auf diesem Grundriss nicht. Das Dach bleibt, wie es war.', true); };
 const lies = (o, k) => k.split('.').reduce((q, x) => (q == null ? undefined : q[x]), o);
-const hole = (k) => { const v = lies(GEBAEUDE.test(k) ? bau() : S.p, k); return v === undefined && k.startsWith('fassade.') ? lies(S.p, k) : v; }; // ohne eigene Fassade gilt die vom Haupthaus
-const setze = (k, v) => { const t = k.split('.'), l = t.pop(); t.reduce((o, x) => o[x], GEBAEUDE.test(k) ? bau() : S.p)[l] = v; };
+const hole = (k) => { if (k.startsWith('teil.')) return (dachteil() || {})[k.slice(5)]; const v = lies(GEBAEUDE.test(k) ? bau() : S.p, k); return v === undefined && k.startsWith('fassade.') ? lies(S.p, k) : v; }; // ohne eigene Fassade gilt die vom Haupthaus
+const setze = (k, v) => { if (k.startsWith('teil.')) { dachAendern((H) => andereDachwerte(H, S.teil, { [k.slice(5)]: v })); return; } const t = k.split('.'), l = t.pop(); t.reduce((o, x) => o[x], GEBAEUDE.test(k) ? bau() : S.p)[l] = v; };
 const nebenName = (i) => { const L = S.p.neben, a = L[i].art, n = L.slice(0, i + 1).filter((q) => q.art === a).length + (a === 'haus' ? 1 : 0); return n > 1 ? `${NEBEN[a]} ${n}` : NEBEN[a]; };
 const hm = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 const WEG = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
@@ -108,7 +114,7 @@ function zeigeBauwahl() {
 }
 /** Ein anderes Gebäude in die Leiste holen: i = Nummer in neben, null = dein Haus. */
 function waehleBau(i, sagen = false) {
-  if (i != null && !S.p.neben[i]) i = null; const neu = S.nb !== i; S.nb = i; S.wahl = null; S.gruppe = null; zeigeAlles(); if (neu && S.erg) S.buehne.blinke(i == null ? 0 : i + 1);
+  if (i != null && !S.p.neben[i]) i = null; const neu = S.nb !== i; S.nb = i; S.wahl = null; S.teil = null; S.gruppe = null; zeigeAlles(); if (neu && S.erg) S.buehne.blinke(i == null ? 0 : i + 1);
   if (sagen && neu) melde(i == null ? 'Du bearbeitest jetzt dein Haus.' : `Du bearbeitest jetzt: ${nebenName(i)}`);
 }
 
@@ -123,8 +129,9 @@ function zeigeAlles() {
   $('st3').hidden = $('st4').hidden = cp; if (cp) { $('hoeheHinweis').textContent = 'Ein Carport hat ein flaches Dach auf vier Pfosten. Dach und Fassade gibt es bei ihm nicht.'; if (S.sicht === 'fassade') setTimeout(() => sicht('haus'), 0); }
   else {
   const zwei = !!q.fassung && (echt || !!q.fassung.haus.echt), flaechen = echt ? H.echt.F.length : 0, flachDach = echt ? !dachseiten(P, 0.03).length : D.form === 'flach'; $('fassung').hidden = !echt && !zwei; $('fassungWahl').hidden = !zwei; for (const b of $('fassungWahl').children) b.setAttribute('aria-pressed', (b.dataset.v === 'echt') === echt);
-  if (echt || zwei) $('fassungHinweis').innerHTML = echt ? `Grundriss und Dach mit ${flaechen === 1 ? 'einer Fläche' : `${flaechen} Flächen`} stehen so in den amtlichen Daten.${zwei ? ' Für eine andere Dachform wechselst du auf „Vereinfacht“.' : nb ? ' <button type="button" class="link" id="kasten">Vereinfachen</button>' : ''}` : 'Rechteckiges Haus mit einer Dachform aus dem Baukasten, dafür lässt sich alles ändern.';
-  $('dachform').hidden = echt; for (const b of $('dachform').children) b.hidden = kl && !['flach', 'sattel', 'walm', 'pult'].includes(b.dataset.v);
+  const DT = zeigeDachwahl(q, echt), quelle = echt && (H.basis || H.echt).laser ? 'Der Grundriss kommt aus amtlichen Daten, das Dach ist per Laser nachgemessen.' : 'Grundriss und Dach kommen aus amtlichen Daten.';
+  if (echt || zwei) $('fassungHinweis').innerHTML = echt ? `${quelle} Stimmt eine Dachform nicht, tippe hier die richtige an.${!zwei && nb ? ' <button type="button" class="link" id="kasten">Vereinfachen</button>' : ''}` : 'Rechteckiges Haus aus dem Baukasten. Hier lassen sich auch Länge, Tiefe und Geschosse frei ändern.';
+  $('dachform').hidden = echt;
   const sp = NEIGUNG[D.form], rn = $('rNeigung'); rn.hidden = echt || D.form === 'flach'; const r = rn.querySelector('input[type=range]'); r.min = sp[0]; r.max = sp[1];
   liste('dachrichtung', echt ? 'echt' : D.form, () => (echt ? '' : D.form === 'sattel' || D.form === 'krueppel' ? `<p class="sublabel">Giebel</p>${wahlfeld('dach.dreh', { 0: 'an den Seiten', 1: 'vorn und hinten' })}` : D.form === 'pult' ? `<p class="sublabel">Dach fällt ab nach</p>${wahlfeld('dach.dreh', { 0: 'vorn', 1: 'rechts', 2: 'hinten', 3: 'links' })}` : ''));
   $('deckung').hidden = $('deckung').previousElementSibling.hidden = flachDach; $('kaminOrt').hidden = !q.schornstein.an;
@@ -139,17 +146,21 @@ function zeigeAlles() {
   const eigen = !nb || !!q.fassade, F = q.fassade || p.fassade; $('wieHaus').hidden = !nb; $('fassadeWieHaus').checked = !eigen; $('fassadeEigen').hidden = !eigen;
   const ohneOben = H.g === 1 && P.waende.filter((w) => w.haupt).every((w) => w.oben.every((q) => q[1] < 1)); for (const e of [$('matOben'), $('matObenT')]) e.hidden = ohneOben; $('matUntenT').textContent = ohneOben ? 'Wände' : 'Erdgeschoss'; $('matObenT').textContent = H.g > 1 ? 'Obergeschoss und Giebel' : 'Giebel';
   zeigeSeite();
-  const sum = { 3: echt ? `${flaechen === 1 ? 'eine Fläche' : `${flaechen} Flächen`} wie in echt` : `${DACHFORMEN[D.form]}${D.form === 'flach' ? '' : ` ${D.neigung}°`}`, 4: nb && !q.fassade ? 'wie dein Haus' : ohneOben || F.unten === F.oben ? FASSADEN[F.unten] : `${FASSADEN[F.unten]}, ${FASSADEN[F.oben]}` }; for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
+  const sum = { 3: echt ? (DT && (DT[0].neu || DT[0].guete > 0.7) ? `${DACHFORMEN[DT[0].form]}${DT.length > 1 ? `, ${DT.length} Teile` : ''}` : `${flaechen === 1 ? 'eine Fläche' : `${flaechen} Flächen`} wie in echt`) : `${DACHFORMEN[D.form]}${D.form === 'flach' ? '' : ` ${D.neigung}°`}`, 4: nb && !q.fassade ? 'wie dein Haus' : ohneOben || F.unten === F.oben ? FASSADEN[F.unten] : `${FASSADEN[F.unten]}, ${FASSADEN[F.oben]}` }; for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
   }
   // Anbauten und Balkone
   $('amHaus').hidden = kl;
   const etage = Object.fromEntries(Array.from({ length: H.g }, (_, i) => [i, i ? `${i}. Stock` : 'Erdgeschoss']));
-  liste('anbauten', `${q.anbauten.map((a) => a.art).join()}|${H.g}`, () => q.anbauten.map((a, i) => `<div class="karte" data-liste="anbauten" data-i="${i}"><div class="titel"><b>${ANBAUTEN[a.art]}</b><button class="weg" aria-label="${ANBAUTEN[a.art]} entfernen">${WEG}</button></div>${wahlfeld(`anbauten.${i}.seite`, SEITEN)}${a.art === 'erker' && H.g > 1 ? wahlfeld(`anbauten.${i}.g`, etage) : ''}${regler(`anbauten.${i}.x`, 'Lage an der Wand', '', 0, 1, 0.01)}${regler(`anbauten.${i}.b`, 'Breite', 'entlang der Hauswand', 2, a.art === 'erker' ? 6 : 14, 0.1, 'm')}${a.art === 'erker' ? regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 0.7, 2.2, 0.05, 'm') : regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 1.8, 10, 0.1, 'm')}${a.art === 'quer' ? '' : regler(`anbauten.${i}.h`, 'Höhe der Wände', '', 2.2, a.art === 'erker' ? 4 : 8, 0.1, 'm')}${a.art === 'carport' || a.art === 'quer' ? '' : wahlfeld(`anbauten.${i}.dach`, ANBAUDACH)}</div>`).join(''));
+  liste('anbauten', `${q.anbauten.map((a) => a.art + a.dach).join()}|${H.g}`, () => q.anbauten.map((a, i) => `<div class="karte" data-liste="anbauten" data-i="${i}"><div class="titel"><b>${ANBAUTEN[a.art]}</b><button class="weg" aria-label="${ANBAUTEN[a.art]} entfernen">${WEG}</button></div>${wahlfeld(`anbauten.${i}.seite`, SEITEN)}${a.art === 'erker' && H.g > 1 ? wahlfeld(`anbauten.${i}.g`, etage) : ''}${regler(`anbauten.${i}.x`, 'Lage an der Wand', '', 0, 1, 0.01)}${regler(`anbauten.${i}.b`, 'Breite', 'entlang der Hauswand', 2, a.art === 'erker' ? 6 : 14, 0.1, 'm')}${a.art === 'erker' ? regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 0.7, 2.2, 0.05, 'm') : regler(`anbauten.${i}.t`, 'Tiefe', 'vom Haus weg', 1.8, 10, 0.1, 'm')}${a.art === 'quer' ? '' : regler(`anbauten.${i}.h`, 'Höhe der Wände', '', 2.2, a.art === 'erker' ? 4 : 8, 0.1, 'm')}${a.art === 'carport' || a.art === 'quer' ? '' : `<p class="sublabel">Dachform</p>${wahlfeld(`anbauten.${i}.dach`, ANBAUDACH, 'umbruch drei')}${a.dach === 'flach' ? '' : regler(`anbauten.${i}.neig`, 'Dachneigung', '', ANBAUNEIGUNG[a.dach][0], ANBAUNEIGUNG[a.dach][1], 1, '°')}<p class="hint" data-dachhinweis hidden></p>`}</div>`).join(''));
+  for (const h of $('anbauten').querySelectorAll('[data-dachhinweis]')) { // Unter der Dachkante des Hauses ist nicht immer Platz für das gewünschte Dach (siehe anbautenPlan)
+    const i = +h.parentElement.dataset.i, a = q.anbauten[i], A = P.anbauten.find((x) => x.i === i), anders = !!A && A.form !== a.dach, flacher = !!A && !anders && a.dach !== 'flach' && A.neig < a.neig - 0.5; h.hidden = !anders && !flacher;
+    h.textContent = anders ? `${DACHFORMEN[a.dach]} passt hier nicht unter die Dachkante deines Hauses. Gebaut wird: ${DACHFORMEN[A.form]}${A.form === 'flach' ? '' : `, ${A.neig}°`}.` : flacher ? `Gebaut mit ${A.neig}°, damit das Dach unter die Dachkante deines Hauses passt.` : '';
+  }
   const geschoss = (g) => (g >= H.g ? 'Dach' : `${g}. Stock`), stock = Object.fromEntries(Array.from({ length: H.g }, (_, i) => [i + 1, geschoss(i + 1)]));
   liste('balkone', q.balkone.length + '|' + H.g, () => q.balkone.map((b, i) => `<div class="karte" data-liste="balkone" data-i="${i}"><div class="titel"><b>Balkon</b><button class="weg" aria-label="Balkon entfernen">${WEG}</button></div>${wahlfeld(`balkone.${i}.seite`, SEITEN)}${H.g > 0 ? wahlfeld(`balkone.${i}.g`, stock) : ''}${regler(`balkone.${i}.x`, 'Lage links – rechts', '', 0.05, 0.95, 0.01)}${regler(`balkone.${i}.b`, 'Breite', '', 1.4, 8, 0.1, 'm')}${regler(`balkone.${i}.t`, 'Tiefe', '', 0.8, 2.4, 0.1, 'm')}</div>`).join(''));
   for (const b of $('anbauNeu').children) b.hidden = echt && b.dataset.v === 'quer' ? true : b.dataset.v === 'balkon' ? q.balkone.length >= MAX_BALKONE : q.anbauten.length >= MAX_ANBAUTEN;
   // Freistehende Gebäude
-  liste('neben', `${!!p.haus.echt}|${p.neben.map((n) => `${n.art}${n.an}${!!n.haus.echt}`).join()}`, () => p.neben.map((n, i) => `<div class="karte" data-liste="neben" data-i="${i}"><div class="titel"><b>${nebenName(i)}</b><button type="button" class="btn quiet small" data-bau="${i}" aria-pressed="false">Bearbeiten</button><button class="weg" aria-label="${nebenName(i)} entfernen">${WEG}</button></div>${n.art === 'haus' && !p.haus.echt && !n.haus.echt ? wahlfeld(`neben.${i}.an`, { '': 'Frei', l: 'Links dran', r: 'Rechts dran', ...(n.an === 'h' ? { h: 'Hinten dran' } : n.an === 'v' ? { v: 'Vorn dran' } : {}) }) : ''}${n.an ? '' : regler(`neben.${i}.w`, 'Drehung', '', -180, 180, 1, '°')}</div>`).join(''));
+  liste('neben', `${!!p.haus.echt}|${p.neben.map((n) => `${n.art}${n.an}${!!n.haus.echt}`).join()}`, () => p.neben.map((n, i) => `<div class="karte" data-liste="neben" data-i="${i}"><div class="titel"><b>${nebenName(i)}</b><button type="button" class="btn quiet small" data-bau="${i}" aria-pressed="false">Bearbeiten</button><button class="weg" aria-label="${nebenName(i)} entfernen">${WEG}</button></div>${n.art === 'haus' && !p.haus.echt && !n.haus.echt ? wahlfeld(`neben.${i}.an`, { '': 'Frei', l: 'Links dran', r: 'Rechts dran', ...(n.an === 'h' ? { h: 'Hinten dran' } : n.an === 'v' ? { v: 'Vorn dran' } : {}) }) : ''}${n.an ? '' : regler(`neben.${i}.w`, 'Drehung', '', -180, 180, 1, '°')}${n.art === 'carport' ? '' : '<p class="hint">Maße, Dachform und Fenster änderst du über „Bearbeiten“.</p>'}</div>`).join(''));
   for (const [i, el] of [...$('neben').children].entries()) { const an = S.nb === i, b = el.querySelector('[data-bau]'); el.classList.toggle('an', an); b.setAttribute('aria-pressed', an); b.textContent = an ? 'Wird bearbeitet' : 'Bearbeiten'; } for (const b of $('nebenNeu').children) b.hidden = p.neben.length >= MAX_NEBEN; zeichneGrundstueck();
   // Farben
   zeigeFarben(); $('charge').placeholder = standardCharge(); $('massstab').textContent = `Maßstab etwa 1:${Math.round(1000 / S.plan.k / 5) * 5}. Die Grundplatte wird ${Math.round(S.plan.platte.x1 - S.plan.platte.x0)} × ${Math.round(S.plan.platte.y1 - S.plan.platte.y0)} mm groß.`;
@@ -159,6 +170,18 @@ function zeigeAlles() {
   for (const [i, t] of Object.entries(sum)) document.querySelector(`[data-sum="${i}"]`).textContent = t;
   $('btnZurueck').disabled = !S.alt.length;
   if (S.sicht === 'fassade') zeichneFassade();
+}
+
+/** Schritt 3 bei einem Haus aus der Adresssuche: einen Dachteil antippen und ihm eine andere Form geben. Liefert die Dachteile. */
+function zeigeDachwahl(q, echt) {
+  $('dachwahl').hidden = !echt; S.teile = echt ? dachauswahl(q.haus) : []; const L = S.teile; if (!L.length) { $('dachwahl').hidden = true; return null; } if (!L.some((k) => k.key === S.teil)) S.teil = L[0].key; const k = dachteil();
+  $('dachteil').hidden = L.length < 2; if (L.length > 1) {
+    $('dachbild').innerHTML = dachbild(q.haus.echt, L, S.teil, anzeige(farbeVon(S.p.farben.dach).color)); liste('teilChips', L.map((x) => x.key + x.name).join('|'), () => L.map((x) => `<button type="button" data-teil="${x.key}">${x.name}</button>`).join('')); for (const b of $('teilChips').children) b.setAttribute('aria-pressed', b.dataset.teil === S.teil);
+  }
+  liste('teilform', k.alt, () => [['', k.alt, 'Original', DACHFORMEN[k.alt]], ...Object.entries(DACHFORMEN).map(([v, t]) => [v, v, t, ''])].map(([v, bild, t, dazu]) => `<button type="button" class="opt" data-v="${v}"><svg viewBox="0 0 60 36" aria-hidden="true"><path d="${DACHBILD[bild]}"/></svg><span>${t}${dazu ? `<small>${dazu}</small>` : ''}</span></button>`).join(''));
+  for (const b of $('teilform').children) b.setAttribute('aria-pressed', b.dataset.v === (k.neu ? k.form : ''));
+  liste('teilwerte', k.neu ? `${k.key}|${k.form}` : '', () => { if (!k.neu) return ''; const N = NEIGUNG_ECHT[k.form]; return `${N[1] ? regler('teil.neigung', 'Dachneigung', '', N[0], N[1], 1, '°') : ''}${k.form === 'pult' ? `<p class="sublabel">Dach fällt ab nach</p>${wahlfeld('teil.dreh', { 0: 'vorn', 1: 'rechts', 2: 'hinten', 3: 'links' })}` : k.quer || ['flach', 'zelt'].includes(k.form) ? '' : `<p class="sublabel">Der First läuft von</p>${wahlfeld('teil.dreh', { 0: 'links nach rechts', 1: 'vorn nach hinten' })}`}${regler('teil.traufe', 'Höhe der Traufe', 'Dachkante über der Wand', 1.8, Math.ceil(Math.max(5, k.traufe + 3)), 0.05, 'm')}`; });
+  return L;
 }
 
 function zeigeFarben() {
@@ -178,12 +201,12 @@ const oeffnungen = () => bau().seiten || plan().p.seiten;
 function zeigeSeite() {
   const s = S.seite, q = bau(), e = oeffnungen()[s], P = plan(), nb = S.nb != null; for (const b of $('seite').children) b.setAttribute('aria-pressed', b.dataset.v === s);
   const o = S.wahl != null ? (e.auto ? P.auto(s) : e.liste)[S.wahl] : null; if (!o) S.wahl = null;
-  const arten = Object.fromEntries(Object.entries(OEFFNUNGEN).map(([k, v]) => [k, v.label])), boden = o && ['tuer', 'tor', 'terrasse'].includes(o.a), echt = !!P.echt, neb = nb ? GEGENUEBER[q.an] === s : !echt && S.p.neben.some((n) => n.an === s), brand = !echt && q.haus.brand.includes(s), schl = `${S.nb}|${!!q.seiten}|${s}|${echt}|${neb}|${brand}|${e.auto}|${e.tuer == null}|${S.wahl}|${o ? o.a : ''}|${e.auto ? '' : e.liste.length}`;
-  liste('seitenfeld', schl, () => (neb || echt ? '' : `<label class="haken"><input type="checkbox" id="mitNachbar" ${brand ? 'checked' : ''}> Nachbarhaus Wand an Wand <small>glatte Wand ohne Fenster</small></label>`) + (neb || brand ? `<p class="hint">${neb ? (nb ? 'Hier steht dein Haus. ' : 'Hier steht das Nachbarhaus aus Schritt 5. ') : ''}An dieser Wand gibt es keine Fenster, und das Dach steht dort nicht über.</p>` : (o ? `<div class="karte"><div class="titel"><b>${arten[o.a]}</b><button class="btn quiet small" id="oKopie">Kopie</button><button class="weg" id="oWeg" aria-label="Löschen">${WEG}</button></div>
+  const arten = Object.fromEntries(Object.entries(OEFFNUNGEN).map(([k, v]) => [k, v.label])), boden = o && ['tuer', 'tor', 'terrasse'].includes(o.a), echt = !!P.echt, neb = nb ? GEGENUEBER[q.an] === s : !echt && S.p.neben.some((n) => n.an === s), brand = !echt && q.haus.brand.includes(s), dicht = (neb || brand) && P.waende.some((w) => w.id === s && w.brand), schl = `${S.nb}|${!!q.seiten}|${s}|${echt}|${neb}|${brand}|${dicht}|${e.auto}|${e.tuer == null}|${S.wahl}|${o ? o.a : ''}|${e.auto ? '' : e.liste.length}`;
+  liste('seitenfeld', schl, () => (neb || echt ? '' : `<label class="haken"><input type="checkbox" id="mitNachbar" ${brand ? 'checked' : ''}> Nachbarhaus Wand an Wand <small>glatte Wand ohne Fenster</small></label>`) + (neb && !dicht ? `<p class="hint">Hier steht ${nb ? 'dein Haus' : 'das Nachbarhaus aus Schritt 5'}. Fenster gibt es darüber und daneben.</p>` : '') + (dicht ? `<p class="hint">${neb ? (nb ? 'Hier steht dein Haus. ' : 'Hier steht das Nachbarhaus aus Schritt 5. ') : ''}An dieser Wand gibt es keine Fenster.</p>` : (o ? `<div class="karte"><div class="titel"><b>${arten[o.a]}</b><button class="btn quiet small" id="oKopie">Kopie</button><button class="weg" id="oWeg" aria-label="Löschen">${WEG}</button></div>
       <div class="seg umbruch" id="oArt">${knoepfe(arten)}</div><div id="oMasse"></div></div>` : '')
     + (e.auto ? `${zahl(`seiten.${s}.n`, 'Fenster je Geschoss', '', 0, 8)}<label class="haken"><input type="checkbox" id="mitTuer" ${e.tuer == null ? '' : 'checked'}> Haustür auf dieser Seite</label>${e.tuer == null ? '' : regler(`seiten.${s}.tuer`, 'Haustür links – rechts', '', 0.05, 0.95, 0.01)}` : `<div class="knopfreihe" id="oNeu">${Object.entries(arten).map(([k, t]) => `<button class="btn quiet small" data-v="${k}">+ ${t}</button>`).join('')}</div>${q.seiten ? '<button class="btn quiet small" id="oAuto">Wieder selbst verteilen lassen</button>' : ''}`)
     + `<p class="hint">${e.auto ? 'Tippe in der Fassade auf ein Fenster, um es zu verschieben, zu ändern oder zu löschen.' : 'Fenster in der Fassade antippen und ziehen.'}</p>`));
-  if (o && !neb && !brand) {
+  if (o && !dicht) {
     const M = $('oMasse'), zeile = (k, t, min, max, st) => `<div class="regler" data-o="${k}" data-n="2"><div class="kopfz"><span>${t}</span><label class="wert"><input type="text" inputmode="decimal" autocomplete="off" aria-label="${t}"><em>m</em></label></div><input type="range" min="${min}" max="${max}" step="${st}" aria-label="${t}"></div>`, m = o.a + S.wahl + s;
     if (M.dataset.m !== m) { M.dataset.m = m; M.innerHTML = zeile('b', 'Breite', 0.5, 6, 0.05) + (o.a === 'rund' ? '' : zeile('h', 'Höhe', 0.5, 3, 0.05)) + (boden ? '' : zeile('br', 'Brüstung über dem Fußboden', 0, 2.2, 0.05)); }
     for (const q of M.querySelectorAll('.regler')) { const v = o[q.dataset.o], [t, r] = [q.querySelector('input[type=text]'), q.querySelector('input[type=range]')]; if (document.activeElement !== t) t.value = fmt(v, 2); if (+r.value !== v) r.value = v; }
@@ -268,8 +291,8 @@ function verdrahteGrundstueck() {
 /** Aus einer Garage ein Haus machen und umgekehrt: Die Maße bleiben, was nicht zur neuen Art passt, fällt weg. */
 function andereArt(i, art) {
   if (S.p.neben[i].art === art) return; S.wahl = null; aendere(() => {
-    const n = S.p.neben[i], H = n.haus, klein = art !== 'haus', war = n.art !== 'haus', hoch = klein ? (war ? H.gh : H.sh + H.g * H.gh + H.ks) : H.gh, dach = klein && !['flach', 'sattel', 'walm', 'pult'].includes(n.dach.form) ? { ...n.dach, form: 'sattel' } : n.dach;
-    S.p.neben[i] = { ...n, art, haus: { ...H, gh: klein ? Math.min(hoch, 4) : Math.max(2.5, hoch) }, dach, seiten: undefined, schornstein: { ...n.schornstein, an: !klein && n.schornstein.an } };
+    const n = S.p.neben[i], H = n.haus, klein = art !== 'haus', war = n.art !== 'haus', hoch = klein ? (war ? H.gh : H.sh + H.g * H.gh + H.ks) : H.gh;
+    S.p.neben[i] = { ...n, art, haus: { ...H, gh: klein ? Math.min(hoch, 4) : Math.max(2.5, hoch) }, seiten: undefined, schornstein: { ...n.schornstein, an: !klein && n.schornstein.an } };
   });
 }
 /** Zwischen „Wie in echt“ und „Vereinfacht“ wechseln. Häuser, die man von Hand Wand an Wand gestellt hat, haben noch keine eigene Lage und bekommen vorher die aus dem Modell. */
@@ -357,10 +380,11 @@ function verdrahte() {
   L.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.wert input')) e.target.blur(); });
   const uhr = new Map(); L.addEventListener('input', (e) => { const k = e.target.dataset.text; if (!k) return; clearTimeout(uhr.get(k)); uhr.set(k, setTimeout(() => aendere(() => setze(k, e.target.value), { gruppe: k }), 420)); });
   L.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
+    const dt = e.target.closest('[data-teil]'); if (dt) { S.teil = dt.dataset.teil; S.gruppe = null; zeigeAlles(); return; }
+    const b = e.target.closest('button'); if (!b) return; if (b.closest('#teilform')) { aendere(() => dachAendern((H) => andereDachform(H, S.teil, b.dataset.v || null))); return; }
     const z = b.closest('.zahlzeile'); if (z && b.dataset.d) { const k = z.dataset.z; aendere(() => setze(k, hole(k) + +b.dataset.d)); return; }
     const gb = b.dataset.bau; if (gb != null) { const i = +gb < 0 ? null : +gb; waehleBau(i); if (b.closest('#neben')) oeffne('st2'); return; }
-    const w = b.closest('[data-wahl]'); if (w && b.dataset.v != null) { const k = w.dataset.wahl, alt = hole(k); if (/^neben\.\d+\.art$/.test(k)) { andereArt(+k.split('.')[1], b.dataset.v); return; } aendere(() => { setze(k, typeof alt === 'number' ? +b.dataset.v : b.dataset.v); if (k === 'dach.form') delete bau().dach.neigung; if (/^neben\.\d+\.an$/.test(k)) { const n = hole(k.slice(0, -3)); if (n.an) Object.assign(n, { x: 0, y: 0, w: 0 }); else { festhalten(); n.x += Math.sign(n.x) * 2; } } }); return; } // Wand an Wand: bündig mit dem Haus; wieder frei: ein Stück daneben
+    const w = b.closest('[data-wahl]'); if (w && b.dataset.v != null) { const k = w.dataset.wahl, alt = hole(k); if (/^neben\.\d+\.art$/.test(k)) { andereArt(+k.split('.')[1], b.dataset.v); return; } aendere(() => { setze(k, typeof alt === 'number' ? +b.dataset.v : b.dataset.v); if (k === 'dach.form') delete bau().dach.neigung; if (/^anbauten\.\d+\.dach$/.test(k)) delete bau().anbauten[+k.split('.')[1]].neig; if (/^neben\.\d+\.an$/.test(k)) { const n = hole(k.slice(0, -3)); if (n.an) Object.assign(n, { x: 0, y: 0, w: 0 }); else { festhalten(); n.x += Math.sign(n.x) * 2; } } }); return; } // Wand an Wand: bündig mit dem Haus; wieder frei: ein Stück daneben
     if (b.id === 'kasten') { aendere(() => { delete bau().haus.echt; }); return; }
     const c = b.closest('.karte[data-liste]'); if (c && b.classList.contains('weg')) { const i = +c.dataset.i, L = c.dataset.liste; if (L !== 'neben') { aendere(() => bau()[L].splice(i, 1)); return; } aendere(() => { S.p.neben.splice(i, 1); if (S.nb === i) { S.nb = null; S.wahl = null; } else if (S.nb > i) S.nb--; }); return; }
     if (b.id === 'oWeg') { const n = S.wahl; S.wahl = null; handarbeit((A) => A.splice(n, 1)); } else if (b.id === 'oKopie') { const n = S.wahl; handarbeit((A) => { const P = plan(), q = { ...A[n] }, W = P.R[S.seite].len / P.k, E = P.echt && P.waende.find((w) => w.haupt && w.seite === S.seite && w.oeffnungen.some((o) => o.nr === n)); if (E) { const o = E.oeffnungen.find((x) => x.nr === n), d = o.b + 0.5 * P.k; Object.assign(q, lageAuf(E, o.u + d < E.len - o.b / 2 - 3.6 ? o.u + d : o.u - d)); A.push(normOeffnung(q, 6)); S.wahl = A.length - 1; return; } q.x = q.x + (q.b + 0.5) / W > 0.95 ? q.x - (q.b + 0.5) / W : q.x + (q.b + 0.5) / W; A.push(normOeffnung(q, gmax())); S.wahl = A.length - 1; }); } else if (b.id === 'oAuto') { S.wahl = null; aendere(() => { const B = bau(), q = B.seiten[S.seite]; if (S.nb != null && B.art !== 'haus') delete B.seiten; else B.seiten[S.seite] = { auto: true, n: q.n, tuer: q.tuer ?? false }; }); } else if (b.closest('#oArt')) { const a = b.dataset.v; handarbeit((A) => { const d = OEFFNUNGEN[a], o = A[S.wahl], stehend = d.br === 0; A[S.wahl] = normOeffnung({ ...o, a, br: stehend ? 0 : o.br || d.br, h: stehend || o.h > 1.9 ? d.h : o.h, b: a === 'tor' || o.a === 'tor' || a === 'rund' ? d.b : o.b }, gmax()); }); } else if (b.closest('#oNeu')) neueOeffnung(b.dataset.v);

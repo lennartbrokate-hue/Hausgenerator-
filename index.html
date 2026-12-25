@@ -56,7 +56,7 @@
         <p class="sublabel">Dein Haus über die Adresse</p>
         <form class="suche" id="adressform"><input class="input" id="adresse" type="text" autocomplete="street-address" placeholder="Straße Hausnummer, Ort" aria-label="Adresse"><button class="btn" id="btnSuche">Suchen</button></form>
         <div id="treffer"></div>
-        <p class="hint" id="adresshinweis">Grundriss, Dachflächen und Hang kommen aus amtlichen Daten. Dach und Gelände sind per Laser aus dem Flugzeug gemessen. Das geht nur in Deutschland. Die Adresse geht dabei an OpenStreetMap.</p>
+        <p class="hint" id="adresshinweis">Grundriss, Dach und Hang kommen aus amtlichen Daten, das geht nur in Deutschland. In Mecklenburg-Vorpommern, Brandenburg, Berlin und Nordrhein-Westfalen prüft das Programm die Dachform an gemessenen Höhen nach. Die Adresse geht dabei an OpenStreetMap, die Lage des Hauses an die Vermessungsämter.</p>
         <p class="sublabel">Oder mit einem Haustyp anfangen <em class="wem" id="typWem" hidden></em></p>
         <div class="streifen" id="vorlagen"></div>
       </details>
@@ -74,6 +74,11 @@
 
       <details class="step" id="st3"><summary><span class="no">3</span><b>Dach</b><small data-sum="3"></small></summary>
         <div id="fassung" hidden><div class="seg" id="fassungWahl"><button data-v="echt" aria-pressed="false">Wie in echt</button><button data-v="einfach" aria-pressed="false">Vereinfacht</button></div><p class="hint" id="fassungHinweis"></p></div>
+        <div id="dachwahl" hidden>
+          <div id="dachteil"><div class="dachbild" id="dachbild"></div><p class="hint" id="dachbildHinweis">Dein Dach von oben, vorn ist unten. Tippe an, welchen Teil du ändern willst.</p><div class="chips" id="teilChips"></div></div>
+          <div class="opts" id="teilform"></div>
+          <div id="teilwerte"></div>
+        </div>
         <div class="opts" id="dachform"></div>
         <div data-regler="dach.neigung" data-t="Dachneigung" data-min="3" data-max="75" data-step="1" data-e="°" id="rNeigung"></div>
         <div id="dachrichtung"></div>

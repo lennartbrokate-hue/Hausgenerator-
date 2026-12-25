@@ -4,9 +4,21 @@ Ein Programm im Browser, das **dein Haus als Lichthaus** für den Bambu Lab P1S 
 
 <p><img src="bilder/haustypen.jpg" width="100%" alt="Die zehn Haustypen bei Licht: Einfamilienhaus, Friesenhaus, Fachwerkhaus, Stadtvilla, Stadthaus, Holzhaus, Bungalow, Flachdachhaus, Doppelhaushälfte und Pultdachhaus"></p>
 
-<p><img src="bilder/auswahl.jpg" width="100%" alt="Die Seite mit drei Gebäuden aus der Adresssuche: In der Leiste „Bearbeiten“ ist Haus 2 gewählt und im Bild blau umrandet, rechts steht der Schritt Dach mit dem Haken für den Schornstein, der bei Haus 2 fehlt"></p>
+<p><img src="bilder/dachwahl.jpg" width="100%" alt="Schritt Dach bei einem Haus aus der Adresssuche: Das Dach von oben mit zwei Teilen, der Anbau vorn ist angetippt und hat statt des Flachdachs ein Walmdach, darunter acht Kacheln mit Dachformen"></p>
 
-*Neu in Version 1.3: In der Leiste „Bearbeiten“ steht jedes Gebäude mit Namen. Was du in den Schritten 2 bis 5 änderst, gilt nur für das gewählte, hier zum Beispiel der Schornstein von Haus 2.*
+*Neu in Version 1.4: Stimmt bei einem Haus aus der Adresssuche eine Dachform nicht, tippst du den Dachteil an und wählst die richtige. Hier bekommt der Anbau ein Walmdach statt des Flachdachs aus den Daten.*
+
+<p><img src="bilder/walm_neben_garage.jpg" width="100%" alt="Dreimal dasselbe Haus mit Walmdach: neben einer niedrigen Garage fällt das Dach über sie ab, neben einem mittelhohen Nachbarn beginnt die Schräge erst über dessen Dach, neben einem hohen Haus endet es gerade"></p>
+
+*Ebenfalls neu: Ein Walmdach richtet sich nach der Höhe des Nachbarn. Über einer niedrigen Garage fällt es ab, neben einem mittelhohen Gebäude beginnt die Schräge erst über dessen Dach, neben einem hohen Haus bleibt der Giebel gerade.*
+
+<p><img src="bilder/dachformen_anbau.jpg" width="100%" alt="Drei Häuser mit Anbau und Garage: Krüppelwalm und Walmdach, Walmdach und Zeltdach, zweimal Mansarddach"></p>
+
+*Anbauten haben jetzt sechs Dachformen, Garagen und Schuppen alle sieben.*
+
+<p><img src="bilder/auswahl.jpg" width="100%" alt="Die Seite mit drei Gebäuden aus der Adresssuche: In der Leiste „Bearbeiten“ ist Haus 2 gewählt und im Bild blau umrandet, rechts steht der Schritt Dach für Haus 2"></p>
+
+*Seit Version 1.3: In der Leiste „Bearbeiten“ steht jedes Gebäude mit Namen. Was du in den Schritten 2 bis 5 änderst, gilt nur für das gewählte, hier fehlt zum Beispiel der Schornstein von Haus 2.*
 
 <p><img src="bilder/dach_wie_in_echt.jpg" width="100%" alt="Vier Häuser aus der Adresssuche: oben vereinfacht als Rechteck mit einfachem Dach, unten mit echtem Grundriss, Querbauten, Erker und allen Dachflächen"></p>
 
@@ -32,9 +44,9 @@ Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23).
 
 1. **Haus** – Adresse suchen oder mit einem von zehn Haustypen anfangen. Ist ein Nachbarhaus gewählt, gilt der Haustyp nur für dieses.
 2. **Maße** – Länge und Tiefe 4 bis 24 m (Häuser aus der Adresssuche bis 45 m), 1 bis 4 Vollgeschosse, Geschosshöhe, Kniestock, Sockel.
-3. **Dach** – Satteldach, Krüppelwalm, Walmdach, Zeltdach, Mansarddach, Pultdach oder Flachdach mit Neigung, Überstand und Deckung (Dachpfannen, Schiefer, Reet, Blech, glatt), dazu Gauben, Friesengiebel, Dachfenster und Schornstein. Nach einer Adresssuche steht hier der Schalter **„Wie in echt“ / „Vereinfacht“**: entweder Grundriss und Dachflächen aus den amtlichen Daten oder ein Rechteck mit einer der sieben Dachformen, die man frei ändern kann. Jede Fassung behält ihre eigenen Änderungen.
-4. **Fassade** – Putz, Klinker, Fachwerk oder Holz, unten und oben getrennt, vier Fensterformen, Fensterläden. Fenster und Türen verteilt das Programm selbst. Wer es genau haben will, tippt in der Fassade auf ein Fenster und zieht es an seinen Platz. Das geht auch mit Dachfenstern. Für Doppel- und Reihenhäuser gibt es je Seite den Haken „Nachbarhaus Wand an Wand“: Dort gibt es keine Fenster, und das Dach endet gerade.
-5. **Anbauten, Garagen** – am Haus: Anbau, Querbau mit eigenem Giebel, Garage, Wintergarten, Carport, Erker (auch im Obergeschoss), Balkon, Vordach. Frei auf dem Grundstück: bis zu fünf Garagen, Schuppen, Carports und Häuser, auch Wand an Wand als Doppelhaus oder Reihenhaus. Im Plan von oben lassen sie sich verschieben. Nachbarhäuser haben dieselben Einstellungen wie das eigene Haus, Garagen und Schuppen Maße, Dach, Schornstein, Fassade und Fenster.
+3. **Dach** – Satteldach, Krüppelwalm, Walmdach, Zeltdach, Mansarddach, Pultdach oder Flachdach mit Neigung, Überstand und Deckung (Dachpfannen, Schiefer, Reet, Blech, glatt), dazu Gauben, Friesengiebel, Dachfenster und Schornstein. Nach einer Adresssuche steht hier der Schalter **„Wie in echt“ / „Vereinfacht“**: entweder Grundriss und Dachflächen aus den Daten oder ein Rechteck mit einer der sieben Dachformen. Bei „Wie in echt“ ist das Dach von oben zu sehen. Tipp einen Teil an (Hauptdach, Querhaus, Anbau) und gib ihm eine andere Form. Neigung, Firstrichtung und Traufhöhe lassen sich dann einstellen, „Original“ holt das Dach aus den Daten zurück. Jede Fassung behält ihre eigenen Änderungen.
+4. **Fassade** – Putz, Klinker, Fachwerk oder Holz, unten und oben getrennt, vier Fensterformen, Fensterläden. Fenster und Türen verteilt das Programm selbst. Wer es genau haben will, tippt in der Fassade auf ein Fenster und zieht es an seinen Platz. Das geht auch mit Dachfenstern. Für Doppel- und Reihenhäuser gibt es je Seite den Haken „Nachbarhaus Wand an Wand“: Dort gibt es keine Fenster, und das Dach endet gerade. Steht das Nachbargebäude mit auf dem Modell, zählt seine Höhe: Über einer niedrigen Garage fällt ein Walmdach ab, und es gibt dort Fenster.
+5. **Anbauten, Garagen** – am Haus: Anbau, Querbau mit eigenem Giebel, Garage, Wintergarten, Carport, Erker (auch im Obergeschoss), Balkon, Vordach. Anbauten gibt es mit Flachdach, Pultdach, Satteldach, Krüppelwalm, Walmdach oder Mansarddach, die Neigung ist einstellbar. Passt das Dach nicht unter die Dachkante des Hauses, wird es flacher, und das Programm sagt es dazu. Frei auf dem Grundstück: bis zu fünf Garagen, Schuppen, Carports und Häuser, auch Wand an Wand als Doppelhaus oder Reihenhaus. Im Plan von oben lassen sie sich verschieben. Nachbarhäuser haben dieselben Einstellungen wie das eigene Haus, Garagen und Schuppen Maße, alle sieben Dachformen, Schornstein, Fassade und Fenster.
 6. **Garten, Hang, Winter, Schrift** – zwei Regler für das Gefälle nach hinten und nach rechts (bis 35 %), Garten, Weg, Einfahrt, Terrasse, Hecke, Zaun oder Mauer, Auto, Bäume, Schrift vorn am Sockel, leuchtende Hausnummer neben der Tür, Widmung auf der Unterseite. Für den Winter: Schnee auf Dach und Garten, Weihnachtsfenster mit Baum, Stern und Schwibbogen, Lichterkette unter dem Dachrand.
 7. **Farben und Druck** – Farben für Dach, Platte, Garten und Zubehör, Größe 80 bis 180 mm (längste Hausseite, Standard 120 mm), Vorhänge und kleine Figuren hinter den Scheiben, die man nur bei Licht sieht. Auf Wunsch ein Kabelausgang unten in der Rückwand, falls statt des Teelichts eine Lichterkette oder USB-LED hineinsoll.
 
@@ -49,13 +61,14 @@ Gehört zum Projekt „3D-Druckservice Rostock“ (Wissensspeicher Dokument 23).
 Das Programm sucht die Adresse, lädt die amtlichen 3D-Gebäude und das Geländemodell der Umgebung (nur Deutschland) und zeigt einen Lageplan. **Alle Gebäude antippen, die mit aufs Modell sollen**, zum Beispiel auch die Garage daneben oder die andere Doppelhaushälfte. Noch einmal tippen nimmt ein Gebäude wieder weg. Dann übernehmen und im Baukasten anpassen.
 
 - **Grundriss und Dach** kommen aus dem amtlichen 3D-Gebäudemodell LoD2. Es beruht auf dem Liegenschaftskataster und auf Laserscans aus dem Flugzeug. Das Programm übernimmt jede Dachfläche mit ihrer Neigung, auch bei Querbauten, versetzten Firsten und schrägen Grundrissen.
+- **Die Dachform wird nachgemessen, wo es geht.** Amtliche Dächer entstehen automatisch und liegen öfter daneben: Beim Vergleich mit 118 Dächern in Rostock, die Leute von Hand in OpenStreetMap eingetragen haben, stimmte die Form nur bei rund drei von vier Häusern überein. Mecklenburg-Vorpommern, Brandenburg, Berlin und Nordrhein-Westfalen geben Höhen mit einem Punkt je Quadratmeter so frei, dass der Browser sie laden darf. Das Programm rechnet aus, welche Dachform am besten zu ihnen passt, und ersetzt das amtliche Dach nur, wenn sie deutlich besser passt. Im Lageplan steht, was dabei herauskam. In den anderen Ländern bleibt es beim amtlichen Dach.
 - **Die Haustür** kommt auf die Seite zur Straße aus der Adresse, bei Nachbarhäusern zur nächsten Straße. Der gelbe Pfeil im Lageplan zeigt die Seite, ein Tipp auf einen anderen Pfeil ändert sie. Die Straßen kommen aus OpenStreetMap. Sind sie gerade nicht zu laden, steht das im Lageplan, und der Pfeil lässt sich von Hand setzen.
 - **Der Hang** kommt aus dem amtlichen Geländemodell DGM5 (Höhen im 5-m-Raster). Das Programm legt eine schiefe Ebene durch das Gelände rund ums Haus. Unter 0,5 m Höhenunterschied am Haus gilt das Grundstück als eben. Antwortet der Dienst nicht, steht das im Lageplan, und der Hang lässt sich in Schritt 6 von Hand einstellen.
-- **Nebengebäude** stehen an ihrem echten Platz, auch schräg zum Haus. Reicht die Druckplatte nicht, rücken die Gebäude zusammen, erst danach wird das Haus kleiner. Das Programm sagt es dazu. Steht ein Nachbarhaus Wand an Wand, bekommt diese Seite keine Fenster, und das Dach endet dort gerade.
+- **Nebengebäude** stehen an ihrem echten Platz, auch schräg zum Haus. Reicht die Druckplatte nicht, rücken die Gebäude zusammen, erst danach wird das Haus kleiner. Das Programm sagt es dazu. Steht ein Nachbarhaus Wand an Wand, bekommt diese Seite keine Fenster, und das Dach endet dort gerade. Beide Hälften eines Doppelhauses kommen „Wie in echt“, damit Traufe und First zueinander passen.
 
-**Nicht in den Daten:** Fenster, Türen, die meisten Gauben, Schornstein, Dachüberstand, Fassade und Farben. Die ergänzt das Programm nach Erfahrungswerten. Neubauten fehlen oft noch, und manchmal ist auch ein amtliches Dach falsch. Deshalb immer mit dem echten Haus vergleichen. Passt das Dach nicht, hilft „Vereinfacht“ in Schritt 3.
+**Nicht in den Daten:** Fenster, Türen, die meisten Gauben, Schornstein, Dachüberstand, Fassade und Farben. Die ergänzt das Programm nach Erfahrungswerten. Neubauten fehlen oft noch, und nicht jedes falsche Dach fällt beim Nachmessen auf. Deshalb immer mit dem echten Haus vergleichen. Stimmt eine Dachform nicht, tippst du sie in Schritt 3 an.
 
-Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als Lage an basemap.de. Gespeichert wird nur im eigenen Browser.
+Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als Lage an basemap.de, in den vier genannten Ländern auch an den Höhendienst des Landes. Gespeichert wird nur im eigenen Browser.
 
 ## So wird gedruckt
 
@@ -73,7 +86,7 @@ Die Adresse geht beim Suchen an OpenStreetMap (Nominatim und Overpass) und als L
 - **Zaun und Mauer** sind flache Streifen, die in einer 2 mm tiefen Nut am Rand der Platte stecken. **Vordächer** haben zwei Zapfen für die Wand. Das **Auto** ist eine einfache eigene Form ohne Vorbild.
 - **Schnee:** Dächer beginnen unten in der Dachfarbe und wechseln einmal zu Weiß. Alle Teile einer Platte wechseln in derselben Schicht, es bleibt ohne Reinigungsturm. Weißes Dach lässt bei Licht etwas durchschimmern.
 - **Keine Stützen:** Schrägen im Inneren haben mindestens 40°. Frei überbrückt werden höchstens 9 mm, etwa die Decke hinter einer Gaube. Ausnahme ist der Krüppelwalm: Über der Giebelwand liegt eine verdeckte Brücke von bis zu 36 mm, dort ist deshalb mehr Luft.
-- **Dachüberstand am Giebel erst ab 40° Neigung.** Flacher hinge er beim Druck in der Luft. Dann stehen die Giebelwände bündig.
+- **Dachüberstand am Giebel erst ab 40° Neigung.** Flacher hinge er beim Druck in der Luft. Dann endet das Dach bündig mit der Außenseite der Giebelwand. Erst unter 22° bleibt die Wand als heller Rand sichtbar.
 - **Projektdatei:** P1S mit 0,4-mm-Düse, Textured PEI, Prozess 0,20 mm Standard. Haus mit 0,16 mm Schichten (wählbar 0,12 oder 0,20), nur Wände, Arachne, Naht hinten, 5 mm Rand. Kleine Dächer und Vordächer 3 mm Rand, das große Dach ohne.
 
 | Haustyp | Größe | Haus | Dach | Grundplatte | Zusammen |
@@ -101,7 +114,7 @@ Startwerte, noch nicht im Druck erprobt: 0,3 mm Luft am Kragen, 0,2 mm am Dach, 
 ## Recht (Orientierung, keine Rechtsberatung)
 
 - **Keine bekannten Bauwerke nachbauen und verkaufen**, solange der Architekt noch keine 70 Jahre tot ist (Wissensspeicher 04). Das eigene, gewöhnliche Wohnhaus ist in der Regel unproblematisch. Bei auffälliger Architektenplanung vorher prüfen.
-- **Quellen bei Häusern aus der Adresssuche nennen:** „© GeoBasis-DE / BKG (Jahr) (Daten verändert), CC BY 4.0“. Der Prüfbericht enthält die Zeile fertig.
+- **Quellen bei Häusern aus der Adresssuche nennen:** „© GeoBasis-DE / BKG (Jahr) (Daten verändert), CC BY 4.0“. Hat das Programm die Dachform mit den Höhen eines Landes verbessert, kommt dessen Quelle dazu, zum Beispiel „© GeoBasis-DE/M-V (Jahr) (Daten verändert), CC BY 4.0“. Der Prüfbericht enthält die Zeilen fertig.
 - **Dekoration für Erwachsene**, kein Spielzeug und kein Puppenhaus. Verkauf ohne Teelicht und Batterien (Wissensspeicher 03).
 - Mit Name, Hausnummer oder nach der eigenen Adresse gebaut ist es ein personalisiertes Stück (Widerrufsrecht, Wissensspeicher 03).
 - **Fotos und Maße echter Kundenhäuser gehören nicht in dieses öffentliche Repository.**
@@ -110,13 +123,14 @@ Startwerte, noch nicht im Druck erprobt: 0,3 mm Luft am Kragen, 0,2 mm am Dach, 
 ## Dateien
 
 - `index.html`, `style.css` – Seite
-- `js/app.js` – Oberfläche, `js/fassadenbild.js` – Fassade zum Antippen und Ziehen, `js/lageplanbild.js` – Grundstück von oben, `js/preview.js` – 3D-Ansicht bei Tag und bei Licht
+- `js/app.js` – Oberfläche, `js/fassadenbild.js` – Fassade zum Antippen und Ziehen, `js/lageplanbild.js` – Grundstück von oben, `js/dachbild.js` – Dach von oben zum Antippen, `js/preview.js` – 3D-Ansicht bei Tag und bei Licht
 - `js/worker.js` – Rechenprozess im Hintergrund, `js/modell.js` – Teile und Druckplatten, `js/export.js` – Richtwerte, Prüfbericht, 3MF, STL
 - `js/params.js` – Druckwerte, Farben, Haustypen, Grenzen
 - `js/haus/plan.js` – aus Metern wird der Bauplan in Millimetern (Wände, Dach, Fenster, Gauben, Anbauten), `grundstueck.js` – stellt alle Gebäude und das Auto auf die Platte, `lage.js` – Abstände gedrehter Vierecke, `hang.js` – Gelände, Kellerfenster, Untergeschoss, alles reine Zahlen
 - `js/haus/echtplan.js` – Bauplan für Häuser mit echtem Grundriss: Dachteile, Wände, Überstände, Kontakt zu Nachbarn. `echtdach.js` – die Körper dieser Dächer, `dachflaechen.js` und `vieleck.js` – Rechnen mit Dachflächen und Vielecken
+- `js/haus/dacherkennung.js` – zerlegt ein Dach aus den Daten in Dachkörper (Hauptdach, Querhaus, Flügel) und nennt ihre Form, `dachkoerper.js` – baut aus Dachkörpern wieder Dachflächen auf dem echten Grundriss, `dachwahl.js` – Dachform eines Teils ändern, `nachbarn.js` – wie hoch steht das Gebäude nebenan
 - `js/haus/fassade.js`, `dach.js`, `dachfenster.js`, `zubehoer.js` (Vordach, Zaun, Mauer, Auto), `garten.js`, `platte.js`, `bau.js` – die Körper dazu, `leuchten.js` – wie hell welche Stelle leuchtet
-- `js/adresse/` – Adresssuche und Lageplan (`suche.js`), 3D-Gebäude und Straßen laden (`gebaeude.js`), Dachflächen aufräumen (`dachnetz.js`), daraus das echte Haus und die vereinfachte Fassung ableiten (`hausform.js`), Gefälle aus dem Geländemodell (`gelaende.js`)
+- `js/adresse/` – Adresssuche und Lageplan (`suche.js`), 3D-Gebäude und Straßen laden (`gebaeude.js`), Dachflächen aufräumen (`dachnetz.js`), daraus das echte Haus und die vereinfachte Fassung ableiten (`hausform.js`), Gefälle aus dem Geländemodell (`gelaende.js`), gemessene Höhen laden (`dom.js`, `tiff.js`) und die Dachform daran prüfen (`laserdach.js`)
 - `js/lib/` – aus Figurengenerator und Generator 3D-Shop übernommen, `js/vendor.js` – Bibliotheken über jsDelivr (feste Versionen)
 - `werkzeug/passprobe_klick.mjs` – Passprobe für Dachfenster und Gaubenfenster
 - `test/` – Tests und Bilder für diese Seite
@@ -137,9 +151,12 @@ node --import ./test/register.mjs test/echt_test.mjs 300        # echte Grundris
 node --import ./test/register.mjs test/quer_test.mjs 200        # erfundene Häuser mit Querbauten: Dach gegen Wand, Netz, Druckbarkeit
 node --import ./test/register.mjs test/passprobe_test.mjs 100   # alle Teile zusammensetzen: durchdringt sich etwas? (mit „1 echt“ dahinter: Häuser aus der Suche)
 node --import ./test/register.mjs test/klick_test.mjs           # sitzen und halten die Dachfenster in jeder Dachform?
+node --import ./test/register.mjs test/dachform_test.mjs        # jede Dachform auf jedem Dachteil, neben Nachbarn, auf Anbauten und Garagen
+node --import ./test/register.mjs test/laser_test.mjs 600       # Höhendienste und Erkennung: falsche Dächer finden, richtige in Ruhe lassen
 node --import ./test/register.mjs test/ueberhang.mjs efh villa  # freie Unterseiten je Haustyp
 python3 test/browser_test.py                                    # alle Knöpfe, Dateien, Adresssuche (Playwright, Chrome)
 python3 test/auswahl_test.py                                    # einzelne Gebäude bearbeiten, Haustür zur Straße, Ausfälle der Straßendienste
+python3 test/dach_test.py                                       # Laserdaten in der Suche, Dachformen für Anbauten und Garagen, Walm neben Nachbarn
 python3 test/phone_test.py                                      # sechs Bildschirmgrößen, echte Touch-Ereignisse
 node --import ./test/register.mjs test/export.mjs Ordner efh    # Projektdatei, STL und Prüfbericht ohne Browser
 python3 test/eichung.py                                         # Testschnitte mit PrusaSlicer für die Richtwerte
@@ -147,15 +164,17 @@ python3 test/teile_schnitt.py efh '{"vordach":"giebel"}'        # jedes Teil ein
 python3 test/bilder.py && python3 test/vorlagen_bilder.py       # Bilder für diese Seite und Schritt 1
 ```
 
-**Stand 24.12.2026, Version 1.3:**
+**Stand 25.12.2026, Version 1.4:**
 
-- **Echte Grundrisse bauen:** 330 Modelle mit beliebigen Nachbarn, Vorderseiten, Hängen und Extras ohne Fehler, dazu alle 227 Wohnhäuser bis 40 m aus fünf Kacheln und 400 erfundene Häuser mit Querbauten. Neu geprüft wird, ob jede Außenwand steht und ob von oben ein Loch im Dach zu sehen ist.
-- **Passprobe im Rechner:** über 1.100 Häuser zusammengesetzt, 957 davon aus der Adresssuche oder mit Querbauten. Kein Teil durchdringt ein anderes.
-- **Dächer aus der Adresssuche:** 187 Wohnhäuser in Rostock mit den amtlichen Daten verglichen. Mehr als 0,4 m daneben liegt das Dach bei neun von zehn auf weniger als 2 % der Fläche, höchstens auf 6,7 %. Mit den einfachen Dachformen aus Version 1.1 lagen 110 davon auf mehr als 5 % daneben.
-- **Haustür:** 150 Haustüren an Häusern samt Nachbarn, 143 davon vorn. Bei den anderen passt vorn keine Tür an die Wand. Die Vorderseite zeigt in 14 von 14 Fällen zur nächsten Straße.
-- **Zufallstest im Baukasten:** 300 von 300 Häusern ohne Fehler, ein Drittel davon am Hang. 70 Häuser sind genau gleich geblieben wie in Version 1.2.
+- **Dachform aus Messwerten:** 600 Häuser mit nachgebildeten Laserpunkten samt Messrauschen, Schornstein und Bäumen. Von 340 falschen Dächern fand das Programm 321, von 259 richtigen ließ es 258 in Ruhe. Kein falsches Dach galt als bestätigt. Dazu 356 Häuser in den Niederlanden mit echten Laserpunkten: Das gefundene Dach liegt im Mittel 0,19 m neben den Punkten, bei neun von zehn höchstens 0,29 m. Diese Daten liegen nicht im Repository.
+- **Andere Dachform je Dachteil:** 1.051 von 1.057 Wechseln auf echten Grundrissen gehen auf, bei den übrigen sagt die Seite es. „Original“ bringt jedes Mal genau das alte Dach zurück.
+- **Nachbarn und Anbauten:** 270 Kombinationen aus Dachform, Nachbar und Höhe und 364 Anbauten mit allen Dachformen gebaut, ohne Fehler.
+- **Echte Grundrisse bauen:** 330 Modelle mit beliebigen Nachbarn, Vorderseiten, Hängen, Extras und geänderten Dachformen und 200 erfundene Häuser mit Querbauten ohne Fehler.
+- **Zufallstest im Baukasten:** 300 von 300 Häusern ohne Fehler, ein Drittel davon am Hang.
+- **Passprobe im Rechner:** 510 Häuser zusammengesetzt. An zwei davon stecken Teile auf ein paar Kubikmillimetern ineinander: am Hang eine Fensterbank in der Wand des Nachbargebäudes, und das Ende einer Dachkante in einer schiefen Hauswand. Das war schon in 1.3 so.
+- **Haustür:** 150 Haustüren an Häusern samt Nachbarn, 141 davon vorn. Bei den anderen passt vorn keine Tür an die Wand. Die Vorderseite zeigt in 14 von 14 Fällen zur nächsten Straße.
 - **Dachfenster:** 387 Stück in allen Dachformen und auf echten Dachflächen. Jedes sitzt, rastet ein und lässt Licht durch, alles rechnerisch.
-- **Oberfläche:** Browser-Test 128, Auswahl-Test 57, Handy-Test 64 Prüfungen, alles in Ordnung.
-- **Druckdateien:** acht Projektdateien, sechs davon mit echten Dächern oder Querbauten, mit dem Prüfer aus dem Generator 3D-Shop geprüft, dazu über 100 Testschnitte mit PrusaSlicer.
+- **Oberfläche:** Browser-Test 144, Auswahl-Test 58, Dach-Test 28, Handy-Test 67 Prüfungen, alles in Ordnung.
+- **Druckdateien:** 25 weitere Dächer mit PrusaSlicer geschnitten. Neu sind Dächer ohne Überstand am Giebel zwischen 22° und 40°: keine Warnung außer einer bei 25° („Collapsing overhang“). Krüppelwalme ab 40° haben weiter ihre lange verdeckte Brücke.
 
-**Noch nicht geprüft:** ein echter Druck samt Helligkeit, Öffnen in Bambu Studio, Sitz der Dachfenster und echte Handys. Die Adresssuche läuft im Test mit gespeicherten echten Kacheln. Das Geländemodell wurde auf der Seite noch nicht live geladen.
+**Noch nicht geprüft:** ein echter Druck samt Helligkeit, Öffnen in Bambu Studio, Sitz der Dachfenster und echte Handys. Die Adresssuche läuft im Test mit gespeicherten echten Kacheln, das Höhenraster ist dort nachgebildet. Der Höhendienst von Mecklenburg-Vorpommern hat auf die Anfrage der Seite geantwortet, sein Raster ist aber noch nicht durch die Seite gelaufen. Brandenburg mit Berlin und Nordrhein-Westfalen sind gar nicht live geprüft, ebenso wenig das Geländemodell.

@@ -13,7 +13,7 @@ export const AUTOMASS = { klein: [1.75, 3.8, 1.5], kombi: [1.85, 4.7, 1.52], bus
 
 /** So weit steht das Dach an jeder Seite über die Wand. */
 export function dachrand(B) {
-  if (B.echt) { const o = Math.max(0, ...B.stuecke.map((q) => q.o)); return { v: o, r: o, h: o, l: o }; } const d = B.dach; return Object.fromEntries(SEITENFOLGE.map((s) => { const c = B.eigen(s); return [s, d.typ === 'platte' || c % 2 === 0 ? d.o : { walm: d.o, ueber: d.og, krueppel: d.og }[d.ende[c === 1 ? 1 : 0]] || 0]; }));
+  if (B.echt) { const o = Math.max(0, ...B.stuecke.map((q) => q.o)); return { v: o, r: o, h: o, l: o }; } const d = B.dach; return Object.fromEntries(SEITENFOLGE.map((s) => { const c = B.eigen(s); return [s, d.typ === 'platte' || c % 2 === 0 ? d.o : { walm: d.o, ueber: d.og, krueppel: d.kw && d.kw[c === 1 ? 1 : 0] ? d.kw[c === 1 ? 1 : 0].og : 0 }[d.ende[c === 1 ? 1 : 0]] || 0]; }));
 }
 /** Gebäude als Kästen: Grundfläche Q auf dem Grundstück und Höhenbereich z0 … z1. wand: steht auf dem Boden. */
 export function kaesten(B, T = OHNE) {
@@ -57,7 +57,7 @@ function glatt(B, T, n) {
   return B.brand.has(Math.abs(r[0]) > Math.abs(r[1]) ? (r[0] > 0 ? 'r' : 'l') : r[1] > 0 ? 'h' : 'v');
 }
 /** Lage eines Gebäudes, das Wand an Wand mit dem Haupthaus steht. */
-function angelehnt(P, B, q) {
+export function angelehnt(P, B, q) {
   const s = q.an, quer = s === 'v' || s === 'h', spiel = quer ? (P.L + B.L) / 2 - 12 : (P.B + B.B) / 2 - 12, l = (v) => Math.min(spiel, Math.max(-spiel, v * P.k));
   const ab = (quer ? P.B + B.B : P.L + B.L) / 2 + BRANDLUFT; return lage(quer ? l(q.x) : s === 'r' ? ab : -ab, quer ? (s === 'h' ? ab : -ab) : l(q.y), 0);
 }

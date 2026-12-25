@@ -2,7 +2,7 @@
 // Ohne Geometriekern, damit Oberfläche, Rechenprozess und Tests dieselben Angaben nutzen.
 // Alle Hausmaße in Metern, alle Druckmaße in Millimetern.
 
-export const VERSION = '1.3';
+export const VERSION = '1.4';
 
 /** Druckwerte (mm) – fest hinterlegt; nach dem ersten Probedruck hier anpassen. */
 export const DRUCK = {
@@ -46,8 +46,10 @@ export const anzeige = (hex) => (hex === '#000000' ? '#26282b' : hex === '#FFFFF
 
 export const SEITEN = { v: 'Vorn', r: 'Rechts', h: 'Hinten', l: 'Links' };
 export const SEITENFOLGE = ['v', 'r', 'h', 'l']; // gegen den Uhrzeigersinn, von oben gesehen
-/** Mögliche Dachneigungen in Grad. Krüppelwalm erst ab 40°: Darunter bräuchte der Überstand am Giebel Stützen. */
-export const NEIGUNG = { sattel: [15, 60], krueppel: [40, 60], walm: [18, 55], zelt: [18, 50], mansard: [60, 75], pult: [3, 30], flach: [0, 0] };
+/** Mögliche Dachneigungen in Grad. */
+export const NEIGUNG = { sattel: [15, 60], krueppel: [30, 60], walm: [18, 55], zelt: [18, 50], mansard: [60, 75], pult: [3, 30], flach: [0, 0] };
+/** Dasselbe für Häuser aus der Adresssuche, deren Dach auf dem echten Grundriss entsteht (haus/dachkoerper.js). */
+export const NEIGUNG_ECHT = { sattel: [10, 65], krueppel: [20, 65], walm: [10, 60], zelt: [10, 60], mansard: [55, 80], pult: [3, 35], flach: [0, 0] };
 export const DACHFORMEN = { sattel: 'Satteldach', krueppel: 'Krüppelwalm', walm: 'Walmdach', zelt: 'Zeltdach', mansard: 'Mansarddach', pult: 'Pultdach', flach: 'Flachdach' };
 export const DECKUNGEN = { pfannen: 'Dachpfannen', schiefer: 'Schiefer', reet: 'Reet', blech: 'Blech', glatt: 'Glatt' };
 export const FASSADEN = { putz: 'Putz', klinker: 'Klinker', fachwerk: 'Fachwerk', holz: 'Holz' };
@@ -63,7 +65,9 @@ export const OEFFNUNGEN = {
 };
 export const GAUBEN = { schlepp: 'Schleppgaube', sattel: 'Giebelgaube', flach: 'Flachdachgaube', zwerch: 'Friesengiebel' };
 export const ANBAUTEN = { anbau: 'Anbau', quer: 'Querbau', garage: 'Garage', winter: 'Wintergarten', carport: 'Carport', erker: 'Erker' };
-export const ANBAUDACH = { flach: 'Flachdach', pult: 'Pultdach', sattel: 'Satteldach' };
+export const ANBAUDACH = { flach: 'Flach', pult: 'Pult', sattel: 'Sattel', krueppel: 'Krüppelwalm', walm: 'Walm', mansard: 'Mansard' };
+/** Dachneigung der Anbauten: kleinste, größte, übliche. Passt das Dach damit nicht unter die Traufe des Hauses, wird es flacher. */
+export const ANBAUNEIGUNG = { flach: [0, 0, 0], pult: [6, 30, 14], sattel: [24, 55, 40], krueppel: [30, 55, 44], walm: [18, 50, 35], mansard: [60, 75, 68] };
 export const BAEUME = { keine: 'Keine', wenige: 'Wenige', viele: 'Viele' };
 /** Freistehende Gebäude auf derselben Grundplatte. */
 export const NEBEN = { garage: 'Garage', schuppen: 'Schuppen', carport: 'Carport', haus: 'Haus' };
@@ -161,7 +165,7 @@ const ganz = (v, lo, hi, def) => Math.round(zahl(v, lo, hi, def));
 const wahl = (v, liste, def) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(liste, v) ? v : def);
 const text = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
 const farbe = (v, def) => (typeof v === 'string' && (PALETTE.some((f) => f.id === v) || /^#[0-9a-f]{6}$/i.test(v)) ? v : def);
-const rund = (v, n = 2) => Math.round(v * 10 ** n) / 10 ** n;
+const rund = (v, n = 2) => Math.round(v * 10 ** n) / 10 ** n + 0; // + 0 macht aus −0 eine 0
 export const MAX_GAUBEN = 6, MAX_ANBAUTEN = 4, MAX_BALKONE = 4, MAX_OEFFNUNGEN = 48, MAX_NEBEN = 5, MAX_DACHFENSTER = 8;
 
 export function normOeffnung(o0, g) {
@@ -185,7 +189,7 @@ function normDach(R, D) {
 const liste = (v, n, fn) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').slice(0, n).map(fn) : []);
 /** Anbau prüfen; g = Vollgeschosse des Hauses (ein Erker kann in jedem sitzen). */
 function normAnbau(a, g) {
-  const e = a.art === 'erker'; return { art: wahl(a.art, ANBAUTEN, 'anbau'), seite: wahl(a.seite, SEITEN, 'r'), x: rund(zahl(a.x, 0, 1, 0.5), 3), b: rund(zahl(a.b, 2, 14, 4)), t: rund(zahl(a.t, e ? 0.7 : 1.8, e ? 2.2 : 10, e ? 1.1 : 3)), h: rund(zahl(a.h, 2.2, 8, 2.7)), dach: wahl(a.dach, ANBAUDACH, 'flach'), ...(e ? { g: ganz(a.g, 0, g - 1, 0) } : {}) };
+  const e = a.art === 'erker', dach = wahl(a.dach, ANBAUDACH, 'flach'), N = ANBAUNEIGUNG[dach]; return { art: wahl(a.art, ANBAUTEN, 'anbau'), seite: wahl(a.seite, SEITEN, 'r'), x: rund(zahl(a.x, 0, 1, 0.5), 3), b: rund(zahl(a.b, 2, 14, 4)), t: rund(zahl(a.t, e ? 0.7 : 1.8, e ? 2.2 : 10, e ? 1.1 : 3)), h: rund(zahl(a.h, 2.2, 8, 2.7)), dach, neig: Math.round(zahl(a.neig, N[0], N[1], N[2])), ...(e ? { g: ganz(a.g, 0, g - 1, 0) } : {}) };
 }
 const normGauben = (v) => liste(v, MAX_GAUBEN, (g) => ({ art: wahl(g.art, GAUBEN, 'schlepp'), seite: wahl(g.seite, SEITEN, 'v'), x: rund(zahl(g.x, 0.05, 0.95, 0.5), 3), b: rund(zahl(g.b, 1, 6, 1.7)) }));
 const normDachfenster = (v) => liste(v, MAX_DACHFENSTER, (f) => ({ seite: wahl(f.seite, SEITEN, 'v'), x: rund(zahl(f.x, 0.03, 0.97, 0.5), 3), y: rund(zahl(f.y, 0, 1, 0.45), 3), b: rund(zahl(f.b, 0.5, 2.4, 1)), h: rund(zahl(f.h, 0.7, 2.4, 1.4)) }));
@@ -200,6 +204,8 @@ function normSeiten(S, D, haus) {
     if (!out[s].auto) out[s].liste = liste(e.liste, MAX_OEFFNUNGEN, (o) => normOeffnung(o, haus.echt ? 6 : haus.g));
   } return out;
 }
+/** Höhe der Nachbarhäuser Wand an Wand (m über dem Rasen) je Seite in brand, soweit bekannt. */
+const normNachbar = (H) => { const N = H.nachbar && typeof H.nachbar === 'object' ? H.nachbar : {}, out = {}; for (const s of seitenliste(H.brand)) if (Number.isFinite(N[s])) out[s] = rund(zahl(N[s], 0, 60, 0)); return Object.keys(out).length ? { nachbar: out } : {}; };
 const seitenliste = (v) => (typeof v === 'string' ? [...new Set(v)].filter((s) => SEITENFOLGE.includes(s)).join('') : '');
 export const NEBENMASSE = { garage: { l: 3.2, b: 6, h: 2.6 }, schuppen: { l: 3, b: 2.4, h: 2.2 }, carport: { l: 3.2, b: 5.5, h: 2.4 }, haus: { l: 9, b: 9, h: 2.8 } };
 /**
@@ -211,7 +217,7 @@ export const NEBENMASSE = { garage: { l: 3.2, b: 6, h: 2.6 }, schuppen: { l: 3, 
  */
 export function normNeben(n0) {
   const n = n0 || {}, art = wahl(n.art, NEBEN, 'garage'), kl = art !== 'haus', M = NEBENMASSE[art], H = n.haus || { ...n, gh: kl ? n.h : n.gh }, echt = art === 'carport' ? null : normEcht(H.echt), gross = echt ? 45 : 24, an = kl ? '' : wahl(n.an, SEITEN, '');
-  const haus = { l: rund(zahl(H.l, 1.8, gross, M.l)), b: rund(zahl(H.b, 1.8, gross, M.b)), ...(kl ? { g: 1, gh: rund(zahl(H.gh, 1.9, 6, M.h)), sh: 0, ks: 0 } : { g: ganz(H.g, 1, 4, 1), gh: rund(zahl(H.gh, 2.3, 4, 2.8)), sh: rund(zahl(H.sh, 0, 1.5, 0.3)), ks: rund(zahl(H.ks, 0, 2, 0.5)) }), brand: seitenliste(H.brand), ...(echt ? { echt } : {}) };
+  const haus = { l: rund(zahl(H.l, 1.8, gross, M.l)), b: rund(zahl(H.b, 1.8, gross, M.b)), ...(kl ? { g: 1, gh: rund(zahl(H.gh, 1.9, 6, M.h)), sh: 0, ks: 0 } : { g: ganz(H.g, 1, 4, 1), gh: rund(zahl(H.gh, 2.3, 4, 2.8)), sh: rund(zahl(H.sh, 0, 1.5, 0.3)), ks: rund(zahl(H.ks, 0, 2, 0.5)) }), brand: seitenliste(H.brand), ...normNachbar(H), ...(echt ? { echt, ...normFormen(H, echt) } : {}) };
   const A = n.n || {}, tuer = n.tuer === '' ? '' : wahl(n.tuer, SEITEN, 'v'), D = Object.fromEntries(SEITENFOLGE.map((s) => [s, { n: ganz(A[s], 0, 8, s === 'v' || s === 'h' ? 3 : 2), tuer: s === tuer ? 0.5 : null }]));
   return {
     art, ...(Number.isInteger(n.nr) && n.nr >= 0 && n.nr < 1000 ? { nr: n.nr } : {}), x: rund(zahl(n.x, -60, 60, 9)), y: rund(zahl(n.y, -60, 60, 0)), w: rund(zahl(n.w, -180, 180, 0), 1), an, haus,
@@ -230,15 +236,21 @@ function normNebenfassung(f, art) {
 export function normEcht(E) {
   if (!E || !Array.isArray(E.V) || !Array.isArray(E.F) || E.V.length < 3 || E.V.length > 300 || !E.F.length || E.F.length > 90) return null; const z = (v, m) => (Number.isFinite(v) && Math.abs(v) <= m ? v : NaN), da = new Set(), V = E.V.map((p) => [rund(z(p && p[0], 60), 3), rund(z(p && p[1], 60), 3)]); let ok = V.every((p) => p[0] === p[0] && p[1] === p[1]);
   const F = E.F.map((f) => { const R = f && Array.isArray(f.R) ? f.R : [], e = f && Array.isArray(f.e) ? [rund(z(f.e[0], 6), 5), rund(z(f.e[1], 6), 5), rund(z(f.e[2], 400), 3)] : [NaN]; if (!R.length || e.some((v) => v !== v)) ok = false; for (const r of R) { if (!Array.isArray(r) || r.length < 3 || r.some((i) => !Number.isInteger(i) || i < 0 || i >= V.length)) { ok = false; break; } r.forEach((a, i) => { const s = `${a},${r[(i + 1) % r.length]}`; if (da.has(s)) ok = false; da.add(s); }); } return ok ? { R: R.map((r) => r.slice()), e } : null; });
-  if (!ok) return null; const nb = (Array.isArray(E.nb) ? E.nb : []).filter((q) => Array.isArray(q) && q.length === 6 && q.every((v) => Number.isFinite(v) && Math.abs(v) < 200)).slice(0, 80).map((q) => q.map((v) => rund(v, 2))); const hang = normHang(E.hang); return { V, F, ...(nb.length ? { nb } : {}), ...(hang.x || hang.y ? { hang } : {}) };
+  if (!ok) return null; const nb = (Array.isArray(E.nb) ? E.nb : []).filter((q) => Array.isArray(q) && q.length === 6 && q.every((v) => Number.isFinite(v) && Math.abs(v) < 200)).slice(0, 80).map((q) => q.map((v) => rund(v, 2))); const hang = normHang(E.hang); return { V, F, ...(nb.length ? { nb } : {}), ...(hang.x || hang.y ? { hang } : {}), ...(E.laser ? { laser: true } : {}) }; // laser: Dach nach den Höhen aus der Laserbefliegung
+}
+
+/** Von Hand geänderte Dachformen eines Hauses aus der Adresssuche: basis = sein Dach vorher, formen = Änderungen je Dachkörper (haus/dachwahl.js). */
+function normFormen(H, echt) {
+  const F = H.formen, B = echt && F && typeof F === 'object' ? normEcht(H.basis) : null; if (!B) return {}; const formen = {}; for (const [k, f] of Object.entries(F).slice(0, 24)) if (/^\d{1,2}_\d{1,2}$/.test(k) && f && typeof f === 'object' && typeof f.form === 'string' && NEIGUNG_ECHT[f.form]) { const N = NEIGUNG_ECHT[f.form]; formen[k] = { form: f.form, neigung: rund(zahl(f.neigung, N[0], N[1], (N[0] + N[1]) / 2), 1), dreh: ganz(f.dreh, 0, 3, 0), traufe: rund(zahl(f.traufe, 1.8, 30, 3)) }; }
+  return Object.keys(formen).length ? { basis: { V: B.V, F: B.F, ...(B.nb ? { nb: B.nb } : {}), ...(B.laser ? { laser: true } : {}) }, formen } : {};
 }
 
 /** Angaben prüfen, ergänzen und auf druckbare Bereiche begrenzen. */
 export function normalize(p0) {
   const q = p0 && typeof p0 === 'object' ? p0 : {}, D = DEFAULTS, H = q.haus || {}, R = q.dach || {}, F = q.fassade || {}, S = q.seiten || {}, C = q.schornstein || {}, A = q.garten || {}, Li = q.licht || {}, T = q.text || {}, K = q.farben || {};
-  const echt = normEcht(H.echt), haus = { l: rund(zahl(H.l, echt ? 3 : 4, echt ? 45 : 24, D.haus.l)), b: rund(zahl(H.b, echt ? 3 : 4, echt ? 45 : 24, D.haus.b)), g: ganz(H.g, 1, 4, D.haus.g), gh: rund(zahl(H.gh, 2.3, 4, D.haus.gh)), sh: rund(zahl(H.sh, 0, 1.5, D.haus.sh)), ks: rund(zahl(H.ks, 0, 2, D.haus.ks)), brand: seitenliste(H.brand) }; // brand: Seiten, an denen ein Nachbarhaus Wand an Wand steht
+  const echt = normEcht(H.echt), haus = { l: rund(zahl(H.l, echt ? 3 : 4, echt ? 45 : 24, D.haus.l)), b: rund(zahl(H.b, echt ? 3 : 4, echt ? 45 : 24, D.haus.b)), g: ganz(H.g, 1, 4, D.haus.g), gh: rund(zahl(H.gh, 2.3, 4, D.haus.gh)), sh: rund(zahl(H.sh, 0, 1.5, D.haus.sh)), ks: rund(zahl(H.ks, 0, 2, D.haus.ks)), brand: seitenliste(H.brand), ...normNachbar(H) }; // brand: Seiten, an denen ein Nachbarhaus Wand an Wand steht
   // Seitenverhältnis begrenzen, damit das Teelicht noch hineinpasst
-  if (echt) haus.echt = echt; else { if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3); }
+  if (echt) Object.assign(haus, { echt }, normFormen(H, echt)); else { if (haus.l > haus.b * 3) haus.l = rund(haus.b * 3); if (haus.b > haus.l * 3) haus.b = rund(haus.l * 3); }
   const dach = normDach(R, D.dach), W = q.winter || {};
   return {
     groesse: Math.round(zahl(q.groesse, 80, 180, D.groesse)), haus, dach,
@@ -255,7 +267,7 @@ export function normalize(p0) {
     text: { vorn: text(T.vorn, 32), nummer: text(T.nummer, 4), unten1: text(T.unten1, 34), unten2: text(T.unten2, 34) },
     farben: { dach: farbe(K.dach, D.farben.dach), platte: farbe(K.platte, D.farben.platte), garten: farbe(K.garten, D.farben.garten), balkon: ['haus', 'dach'].includes(K.balkon) ? K.balkon : farbe(K.balkon, 'haus'), carport: ['haus', 'dach'].includes(K.carport) ? K.carport : farbe(K.carport, 'dach'), grenze: ['haus', 'dach'].includes(K.grenze) ? K.grenze : farbe(K.grenze, 'haus'), auto: ['haus', 'dach'].includes(K.auto) ? K.auto : farbe(K.auto, 'dach'), schnee: farbe(K.schnee, 'weiss') },
     druck: { schicht: wahl(String((q.druck || {}).schicht ?? ''), SCHICHTEN, D.druck.schicht) },
-    hersteller: text(q.hersteller ?? D.hersteller, 40), charge: text(q.charge, 24), quelle: text(q.quelle, 160),
+    hersteller: text(q.hersteller ?? D.hersteller, 40), charge: text(q.charge, 24), quelle: text(q.quelle, 280),
     ...normFassung(q.fassung),
   };
 }

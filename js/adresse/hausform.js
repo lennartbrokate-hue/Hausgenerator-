@@ -4,8 +4,10 @@
 // Haupthaus nehmen, Dachform aus den Neigungen lesen, den Rest als Anbauten. Was die Daten nicht enthalten (Fenster,
 // Gauben, Dachüberstand, Kniestock), wird nach Erfahrungswerten ergänzt und lässt sich danach ändern. Passt keine Form aus
 // dem Baukasten gut genug, gehen Grundriss und Dachflächen unverändert ins Modell (echtDaten).
-import { normalize, SEITENFOLGE, NEIGUNG } from '../params.js';
+import { normalize, SEITENFOLGE, NEIGUNG, ANBAUDACH } from '../params.js';
 import { bauplan, nebenbau, wert } from '../haus/plan.js';
+import { dachAm } from '../haus/nachbarn.js';
+import { dachkoerperVon } from '../haus/dacherkennung.js';
 import { hoehe, kanten, kantenkarte } from '../haus/dachflaechen.js';
 import { drin, kastenVon } from '../haus/vieleck.js';
 import { dachnetz } from './dachnetz.js';
@@ -13,9 +15,11 @@ import { dachnetz } from './dachnetz.js';
 const RAD = Math.PI / 180, Z = 0.25; // Rasterweite in m
 const klemm = (v, a, b) => Math.min(b, Math.max(a, v)), r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 
+/** Meter je Grad nach Osten und Norden. */
+export const meterJeGrad = (lat0) => [111320 * Math.cos(lat0 * RAD), 110574 + 559.8 * (1 - Math.cos(2 * lat0 * RAD))];
 /** Gebäude in Meter um einen gemeinsamen Mittelpunkt umrechnen: { P: Dachflächen mit Punkten [x, y, z] }. */
 export function inMeter(g, lat0, lon0) {
-  const ky = 110574 + 559.8 * (1 - Math.cos(2 * lat0 * RAD)), kx = 111320 * Math.cos(lat0 * RAD);
+  const [kx, ky] = meterJeGrad(lat0);
   return { id: g.id, base: g.base, F: g.faces.map((f) => f.map((r) => { const o = []; for (let i = 0; i < r.length; i += 3) o.push([(r[i + 1] - lon0) * kx, (r[i] - lat0) * ky, r[i + 2] - g.base]); return o; })) };
 }
 /** Hauptrichtung der Wände (Bogenmaß, 0 … 90°), nach Kantenlänge gewichtet. Nur Kanten am Rand des Hauses zählen: Grate laufen schräg dazu. */
@@ -24,7 +28,7 @@ export function richtung(F) {
   for (const f of F) for (const R of f) for (let i = 0; i < R.length; i++) { const a = R[i], b = R[(i + 1) % R.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.3) continue; const w = 4 * Math.atan2(dy, dx), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, nx = (dy / l) * 0.15, ny = (-dx / l) * 0.15; S += Math.sin(w) * l * l; C += Math.cos(w) * l * l; if (innen(x + nx, y + ny) && innen(x - nx, y - ny)) continue; s += Math.sin(w) * l * l; c += Math.cos(w) * l * l; }
   let t = (Math.hypot(s, c) > 1e-6 ? Math.atan2(s, c) : Math.atan2(S, C)) / 4; if (t < 0) t += Math.PI / 2; return t;
 }
-const drehen = (F, t) => { const c = Math.cos(t), s = Math.sin(t); return F.map((f) => f.map((R) => R.map(([x, y, z]) => [x * c + y * s, -x * s + y * c, z]))); };
+export const drehen = (F, t) => { const c = Math.cos(t), s = Math.sin(t); return F.map((f) => f.map((R) => R.map(([x, y, z]) => [x * c + y * s, -x * s + y * c, z]))); };
 
 /** Dachhöhen und Neigungen auf ein Raster legen. */
 function raster(F) {
@@ -108,20 +112,23 @@ export function auswerten(haupt, dazu = []) {
 const EBEN = { x: 0, y: 0 };
 /** Höhe des Rasens an der Mitte der Vorderseite über der tiefsten Ecke eines Rechtecks l × b am Hang (m). Ab dort zählen die Höhen im Baukasten. */
 const rasenhoehe = (l, b, hang) => (Math.abs(hang.x) * l) / 200 + Math.max(0, (-hang.y * b) / 100);
-/** Angaben für den Baukasten; vorn = Seite (0…3), die nach vorn zeigt; brand = Seiten (v, r, h, l) mit einem Nachbarhaus Wand an Wand; hang: Steigung in % nach rechts und hinten. */
-export function angaben(A, vorn = 0, brand = '', hang = EBEN) {
-  const { dach } = A, gerade = vorn % 2 === 0, l = klemm(r1(gerade ? A.l : A.b), 4, 24), b = klemm(r1(gerade ? A.b : A.l), 4, 24), laengs = dach.laengsX === gerade;
+/**
+ * Angaben für den Baukasten; vorn = Seite (0…3), die nach vorn zeigt; brand = Seiten (v, r, h, l) mit einem Nachbarhaus Wand an
+ * Wand, nachbar: dessen Höhe dort in m; hang: Steigung in % nach rechts und hinten; K: Hauptdach aus hauptkoerper, wenn bekannt.
+ */
+export function angaben(A, vorn = 0, brand = '', hang = EBEN, { K = null, nachbar = null } = {}) {
+  const gerade = vorn % 2 === 0, dach = K ? { ...A.dach, form: K.form, neig: K.neigung, traufe: K.traufe, laengsX: (K.dreh % 2 === 0) === gerade, tief: (K.dreh + vorn) % 4, walm: 1 } : A.dach, l = klemm(r1(gerade ? A.l : A.b), 4, 24), b = klemm(r1(gerade ? A.b : A.l), 4, 24), laengs = dach.laengsX === gerade;
   // Doppelhaushälfte: Der Walm sitzt nur am freien Ende, die Walmfläche ist dann halb so groß wie bei zwei Enden
-  const einseitig = (laengs ? ['l', 'r'] : ['v', 'h']).filter((s) => brand.includes(s)).length === 1, form = einseitig && dach.form === 'krueppel' && dach.walm > 0.36 ? 'walm' : dach.form;
+  const einseitig = (laengs ? ['l', 'r'] : ['v', 'h']).filter((s) => brand.includes(s)).length === 1, form = !K && einseitig && dach.form === 'krueppel' && dach.walm > 0.36 ? 'walm' : dach.form;
   const D = { form, neigung: Math.round(dach.neig), dreh: form === 'pult' ? (dach.tief - vorn + 4) % 4 : laengs ? 0 : 1, ueber: form === 'flach' ? 0.1 : 0.4, deckung: form === 'flach' ? 'glatt' : 'pfannen' };
   // Geschosse: die Aufteilung der Wandhöhe, die am besten zu üblichen Geschosshöhen passt
   // Geht die echte Dachneigung im Baukasten nicht, teilen sich Traufe und First den Fehler
   const tan = (w) => Math.tan((w * Math.PI) / 180), pn = klemm(D.neigung, ...NEIGUNG[form]), spann = (laengs ? b : l) / (form === 'pult' ? 1 : 2), schieb = form === 'flach' || form === 'mansard' ? 0 : ((tan(pn) - tan(dach.neig)) * spann) / 2; D.neigung = pn;
-  const tief = rasenhoehe(l, b, hang), he = dach.traufe - schieb - tief, steil = dach.neig >= 32 && !['flach', 'pult'].includes(form), hoch = he - (form === 'flach' ? 0.25 : 0.45) - 0.3, H = { l, b, g: 1, gh: 2.75, sh: 0.3, ks: 0, brand }; let gut = Infinity;
+  const tief = rasenhoehe(l, b, hang), he = dach.traufe - schieb - tief, steil = dach.neig >= 32 && !['flach', 'pult'].includes(form), hoch = he - (form === 'flach' ? 0.25 : 0.45) - 0.3, H = { l, b, g: 1, gh: 2.75, sh: 0.3, ks: 0, brand, ...(nachbar ? { nachbar } : {}) }; let gut = Infinity;
   for (let g = 1; g <= 4; g++) for (let ks = 0; ks <= 1.41; ks += 0.1) { const gh = (hoch - ks) / g, c = ((gh - 2.75) / 0.25) ** 2 + ((ks - (steil ? 0.6 : 0.1)) / 0.55) ** 2; if (c < gut) { gut = c; H.g = g; H.gh = Math.round(klemm(gh, 2.3, 4) * 100) / 100; H.ks = Math.round(ks * 100) / 100; } }
   const an = A.an.sort((p, q) => q.flaeche - p.flaeche).slice(0, 4).map((q) => {
     const s = SEITENFOLGE[(q.s - vorn + 4) % 4], gel = (({ v: [q.x - 0.5, 0], h: [0.5 - q.x, 1], r: [0.5, q.x], l: [-0.5, 1 - q.x] })[s]).map((v, i) => (v * (i ? b : l) * (i ? hang.y : hang.x)) / 100), hoch = q.d.traufe - (q.eigen ? 0 : tief + gel[0] + gel[1]), quer = q.d.form === 'sattel' && Math.abs(hoch - he) < 0.9 && !['flach', 'pult'].includes(form) && q.d.laengsX === (q.s % 2 === 1), garage = q.d.first < 3.9 && q.b * q.t < 62 && (q.eigen || q.d.form === 'flach') && q.b * q.t > 10 && Math.min(q.b, q.t) > 2.3;
-    return { art: quer ? 'quer' : garage ? 'garage' : 'anbau', seite: s, x: Math.round(q.x * 1000) / 1000, b: r1(q.b), t: r1(q.t), h: r1(klemm(hoch, 2.2, 8)), dach: q.d.form === 'flach' || q.d.neig < 6 ? 'flach' : q.d.form === 'pult' ? 'pult' : 'sattel' };
+    return { art: quer ? 'quer' : garage ? 'garage' : 'anbau', seite: s, x: Math.round(q.x * 1000) / 1000, b: r1(q.b), t: r1(q.t), h: r1(klemm(hoch, 2.2, 8)), ...(q.d.form === 'flach' || q.d.neig < 6 ? { dach: 'flach' } : { dach: ANBAUDACH[q.d.form] ? q.d.form : 'walm', neig: Math.round(q.d.neig) }) };
   });
   const achse = (w) => klemm(Math.round(w / 3.2), 1, 7), p = { haus: H, dach: D, anbauten: an, achsen: { v: achse(l), h: achse(l), r: achse(b), l: achse(b) } };
   // Kniestock so wählen, dass die Dachfläche an der Wand so hoch liegt wie beim echten Haus
@@ -152,13 +159,22 @@ export function gebaeudeart(A) { const f = A.l * A.b, hoch = A.dach.first; retur
  * das Haupthaus. an: Seite des Haupthauses (v, r, h, l), an der es Wand an Wand steht, sonst ''. brand: seine eigenen Seiten
  * mit einem Nachbarhaus.
  */
-export function nebenAngaben(A, vorn, haupt, hauptVorn, an = '', brand = '', { hang = EBEN, mitteA = null, mitteH = null, echt = null } = {}) {
-  const w1 = norm(richtungX(A, vorn) - richtungX(haupt, hauptVorn)) * RAD, eigen = { x: hang.x * Math.cos(w1) + hang.y * Math.sin(w1), y: -hang.x * Math.sin(w1) + hang.y * Math.cos(w1) }, q = angaben(A, vorn, brand, eigen), art = gebaeudeart(A), mitte = (X) => { const c = Math.cos(X.t), s = Math.sin(X.t), x = (X.h[0] + X.h[2]) / 2, y = (X.h[1] + X.h[3]) / 2; return [x * c - y * s, x * s + y * c]; };
+export function nebenAngaben(A, vorn, haupt, hauptVorn, an = '', brand = '', { hang = EBEN, mitteA = null, mitteH = null, echt = null, K = null, nachbar = null } = {}) {
+  const w1 = norm(richtungX(A, vorn) - richtungX(haupt, hauptVorn)) * RAD, eigen = { x: hang.x * Math.cos(w1) + hang.y * Math.sin(w1), y: -hang.x * Math.sin(w1) + hang.y * Math.cos(w1) }, q = angaben(A, vorn, brand, eigen, { K, nachbar }), art = gebaeudeart(A), mitte = (X) => { const c = Math.cos(X.t), s = Math.sin(X.t), x = (X.h[0] + X.h[2]) / 2, y = (X.h[1] + X.h[3]) / 2; return [x * c - y * s, x * s + y * c]; };
   const [gx, gy] = mitteA || mitte(A), [hx, hy] = mitteH || mitte(haupt), w0 = richtungX(haupt, hauptVorn), c = Math.cos(w0 * RAD), s = Math.sin(w0 * RAD), dx = gx - hx, dy = gy - hy; let w = norm(richtungX(A, vorn) - w0); const g90 = Math.round(w / 90) * 90; if (Math.abs(w - g90) < 2.5 || an) w = norm(g90);
-  const o = { art, an, x: Math.round((dx * c + dy * s) * 100) / 100, y: Math.round((-dx * s + dy * c) * 100) / 100, w: Math.round(w * 10) / 10, brand, l: r1(vorn % 2 ? A.b : A.l), b: r1(vorn % 2 ? A.l : A.b) };
+  const o = { art, an, x: Math.round((dx * c + dy * s) * 100) / 100, y: Math.round((-dx * s + dy * c) * 100) / 100, w: Math.round(w * 10) / 10, brand, ...(nachbar ? { nachbar } : {}), l: r1(vorn % 2 ? A.b : A.l), b: r1(vorn % 2 ? A.l : A.b) };
   if (echt) Object.assign(o, { l: r2(echt.l), b: r2(echt.b), echt: { ...echt.echt, hang: eigen } });
   if (art === 'haus') return { ...o, g: q.haus.g, gh: q.haus.gh, sh: q.haus.sh, ks: q.haus.ks, dach: q.dach, n: q.achsen, tuer: 'v', anbauten: echt ? [] : q.anbauten };
-  const d = q.dach, form = ['flach', 'pult', 'sattel', 'walm'].includes(d.form) ? d.form : d.form === 'zelt' ? 'walm' : 'sattel'; return { ...o, h: r1(klemm(A.dach.traufe - rasenhoehe(o.l, o.b, eigen) - (form === 'flach' ? 0.25 : 0.1), 1.9, 5)), dach: { ...d, form, ueber: form === 'flach' ? 0.1 : 0.15, deckung: form === 'flach' ? 'glatt' : d.deckung } };
+  const d = q.dach, { form } = d; return { ...o, h: r1(klemm((K ? K.traufe : A.dach.traufe) - rasenhoehe(o.l, o.b, eigen) - (form === 'flach' ? 0.25 : 0.1), 1.9, 5)), dach: { ...d, ueber: form === 'flach' ? 0.1 : 0.15, deckung: form === 'flach' ? 'glatt' : d.deckung } };
+}
+
+/** Das Hauptdach eines Gebäudes mit echten Dachflächen (E aus echtDaten) als Dachkörper, wenn es sich so gut beschreiben lässt und über dem Haupthaus A liegt. Sonst null. */
+export function hauptkoerper(E, A, vorn) {
+  const d = E && dachkoerperVon(E.echt, E.echt.nb || [])[0], K = d && d.K[0]; if (!K || d.guete < 0.85) return null; const [l, b] = vorn % 2 ? [A.b, A.l] : [A.l, A.b]; return Math.abs(K.r[2] - K.r[0] - l) < 0.8 && Math.abs(K.r[3] - K.r[1] - b) < 0.8 ? K : null;
+}
+/** Höhe der Dachflächen F (Punkte [x, y, z]) am Punkt (x, y); 0 daneben. */
+export function hoeheAn(F, x, y) {
+  let z = 0; for (const f of F) { if (!drin([x, y], f)) continue; const R = f[0], N = [0, 0, 0]; let m = [0, 0, 0]; R.forEach((a, i) => { const q = R[(i + 1) % R.length]; N[0] += (a[1] - q[1]) * (a[2] + q[2]); N[1] += (a[2] - q[2]) * (a[0] + q[0]); N[2] += (a[0] - q[0]) * (a[1] + q[1]); m = m.map((v, k) => v + a[k] / R.length); }); if (Math.abs(N[2]) > 1e-6) z = Math.max(z, m[2] - (N[0] * (x - m[0]) + N[1] * (y - m[1])) / N[2]); } return z;
 }
 
 /**
@@ -203,23 +219,26 @@ export function echtDaten(g, t, vorn, andere = []) {
   return { l, b, mitte: [cx * c - cy * s, cx * s + cy * c], echt: { V: N.V.map(([x, y]) => [r3(x - cx), r3(y - cy)]), F: N.F.map((f) => ({ R: f.R, e: [r5(f.e[0]), r5(f.e[1]), r3(f.e[2] + f.e[0] * cx + f.e[1] * cy)] })), ...(nb.length ? { nb } : {}) } };
 }
 
+/** Höhe einer Dachkappe aus dem Baukasten über ihrer Traufe, (x, y) in ihrer eigenen Lage. */
+function kappenhoehe(d, x, y) {
+  let z = wert(d.aussen, Math.abs(y)); for (const i of [0, 1]) { const r = i ? x : -x; if (d.ende[i] === 'walm') z = Math.min(z, wert(d.xaussen, r)); else if (d.ende[i] === 'krueppel') z = Math.min(z, d.kw[i].z + (d.a + d.kw[i].og - r) * d.kw[i].t); } return z;
+}
 /** Höhe des Baukastenhauses P (Millimeter) über einem Punkt; −1 außerhalb. */
 function baukastenhoehe(P, x, y) {
   const d = P.dach; let z = -1;
-  if (Math.abs(x) <= P.L / 2 && Math.abs(y) <= P.B / 2) { const [cx, cy] = [[x, y], [y, -x], [-x, -y], [-y, x]][d.dreh % 4]; if (d.typ === 'platte') z = P.zT + (cy + d.b) * d.t + d.dick / Math.cos(d.p * RAD); else { z = wert(d.aussen, Math.abs(cy)); if (d.xaussen) z = Math.min(z, wert(d.xaussen, Math.abs(cx))); if (d.kw) z = Math.min(z, d.kw.z + (d.a + d.og - Math.abs(cx)) * d.kw.t); z += P.zT; } }
-  for (const A of P.anbauten) { const r = A.r, u = (x - r.o[0]) * r.u[0] + (y - r.o[1]) * r.u[1], w = (x - r.o[0]) * r.n[0] + (y - r.o[1]) * r.n[1]; if (u < A.u0 || u > A.u1 || w > A.tief) continue; const q = Math.abs(u - (A.u0 + A.u1) / 2); if (A.form === 'quer') { if (w > -40) z = Math.max(z, w > 0 || z > 0 ? A.z + wert(A.d.aussen, q) : z); continue; } if (w < 0) continue; z = Math.max(z, A.z + (A.form === 'flach' ? 3 : A.form === 'pult' ? (A.tief - w) * A.d.t + 3 : wert(A.d.aussen, q))); } return z;
+  if (Math.abs(x) <= P.L / 2 && Math.abs(y) <= P.B / 2) { const [cx, cy] = [[x, y], [y, -x], [-x, -y], [-y, x]][d.dreh % 4]; z = P.zT + (d.typ === 'platte' ? (cy + d.b) * d.t + d.dick / Math.cos(d.p * RAD) : kappenhoehe(d, cx, cy)); }
+  for (const A of P.anbauten) { const r = A.r, u = (x - r.o[0]) * r.u[0] + (y - r.o[1]) * r.u[1], w = (x - r.o[0]) * r.n[0] + (y - r.o[1]) * r.n[1]; if (u < A.u0 || u > A.u1 || w > A.tief) continue; const q = u - (A.u0 + A.u1) / 2; if (A.form === 'quer') { if (w > -40) z = Math.max(z, w > 0 || z > 0 ? A.z + wert(A.d.aussen, Math.abs(q)) : z); continue; } if (w < 0) continue; z = Math.max(z, A.z + (A.form === 'flach' ? 3 : A.form === 'pult' ? (A.tief - w) * A.d.t + 3 : kappenhoehe(A.d, w - A.tief / 2, q))); } return z;
 }
 /** Dasselbe für Garagen und Schuppen: n = Angaben aus nebenAngaben. */
 export function abweichungKlein(n, A, vorn, E) {
-  const { l, b, h } = n, { form, neigung, dreh } = n.dach, t = Math.tan(neigung * RAD), w = A.t + (vorn * Math.PI) / 2, c = Math.cos(w), s = Math.sin(w), welt = seitenmitte(A, 0, -(A.h[3] - A.h[1]) / 2), dx = E.mitte[0] - welt[0], dy = E.mitte[1] - welt[1], ox = dx * c + dy * s, oy = -dx * s + dy * c;
-  const quer = (x, y) => [b / 2 - y, l / 2 + x, b / 2 + y, l / 2 - x], z = (x, y) => (Math.abs(x) > l / 2 || Math.abs(y) > b / 2 ? -1 : form === 'flach' ? h + 0.25 : 0.1 + h + t * (form === 'pult' ? quer(x, y)[(dreh + 2) % 4] : form === 'walm' ? Math.min(...quer(x, y)) : dreh % 2 ? l / 2 - Math.abs(x) : b / 2 - Math.abs(y)));
-  return anteil(E, (x, y) => z(x + ox, y + oy), 0.2);
+  const { l, b, h, dach } = n, haus = { l, b, g: 1, gh: h, sh: 0, ks: 0 }, w = A.t + (vorn * Math.PI) / 2, c = Math.cos(w), s = Math.sin(w), welt = seitenmitte(A, 0, -(A.h[3] - A.h[1]) / 2), dx = E.mitte[0] - welt[0], dy = E.mitte[1] - welt[1], ox = dx * c + dy * s, oy = -dx * s + dy * c;
+  return anteil(E, (x, y) => { const z = dachAm({ haus, dach }, x + ox, y + oy); return z < 0 ? -1 : z + (dach.form === 'flach' ? 0.25 : 0.1); }, 0.2);
 }
-/** Anteil der Fläche, auf dem die Höhen modell(x, y) mehr als 0,45 m neben den echten Dachflächen liegen (Raster mit der Weite s). */
+/** Anteil der Fläche, auf dem die Höhen modell(x, y) mehr als 0,45 m neben den echten Dachflächen liegen (Raster mit der Weite s). 1, wenn eine ganze Dachfläche ab 1,2 m² fehlt, etwa ein Krüppelwalm. */
 function anteil(E, modell, s) {
-  const { V, F } = E.echt, R = F.map((f) => f.R.map((r) => r.map((i) => V[i]))); let alle = 0, falsch = 0;
-  for (let x = -E.l / 2 - 1 + s / 2; x < E.l / 2 + 1; x += s) for (let y = -E.b / 2 - 1 + s / 2; y < E.b / 2 + 1; y += s) { let z = -1; R.forEach((r, i) => { if (drin([x, y], r)) z = Math.max(z, hoehe(F[i].e, [x, y])); }); const q = modell(x, y); if (z <= 0 && q <= 0) continue; alle++; if ((z <= 0) !== (q <= 0) || Math.abs(z - q) > 0.45) falsch++; }
-  return alle ? falsch / alle : 1;
+  const { V, F } = E.echt, R = F.map((f) => f.R.map((r) => r.map((i) => V[i]))), je = F.map(() => [0, 0]); let alle = 0, falsch = 0;
+  for (let x = -E.l / 2 - 1 + s / 2; x < E.l / 2 + 1; x += s) for (let y = -E.b / 2 - 1 + s / 2; y < E.b / 2 + 1; y += s) { let z = -1, nr = -1; R.forEach((r, i) => { if (!drin([x, y], r)) return; const h = hoehe(F[i].e, [x, y]); if (h > z) { z = h; nr = i; } }); const q = modell(x, y); if (z <= 0 && q <= 0) continue; const f = (z <= 0) !== (q <= 0) || Math.abs(z - q) > 0.45; alle++; if (f) falsch++; if (nr >= 0) { je[nr][0]++; if (f) je[nr][1]++; } }
+  return !alle || je.some(([n, f]) => n * s * s >= 1.2 && f > 0.5 * n) ? 1 : falsch / alle;
 }
 /** Anteil der Grundfläche, auf dem das Haus aus dem Baukasten (Angaben p) von den echten Dachflächen mehr als 0,45 m abweicht. */
 export function abweichung(p, A, vorn, E) {

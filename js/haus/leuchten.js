@@ -50,7 +50,7 @@ export function leuchtbild(P, flaeche, px = 4) {
   for (const S of f.A) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe);
   for (const S of f.E) rastern(T, W, H, 0, y0, px, S.toPolygons(), D.stufe);
   const aussen = T.slice(); for (const S of f.I) rastern(T, W, H, 0, y0, px, S.toPolygons(), -D.stufe); // Vorhänge und Figuren liegen innen: bei Tag nicht zu sehen
-  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, hell = w.echt ? Array.from({ length: W }, (_, i) => hellBei(P, w, Math.min(w.len - W0, Math.max(W0, (i + 0.5) / px)))) : null, ci = w.haupt && !w.echt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[ci === 1 ? 1 : 0]);
+  const feld = lichtfeld(P), data = new Uint8Array(W * H * 4), d = P.dach, hell = w.echt ? Array.from({ length: W }, (_, i) => hellBei(P, w, Math.min(w.len - W0, Math.max(W0, (i + 0.5) / px)))) : null, ci = w.haupt && !w.echt ? P.eigen(w.id) : -1, giebel = w.haupt && d.typ === 'kappe' && (ci === 1 || ci === 3) && ['ueber', 'buendig', 'krueppel', 'glatt'].includes(d.ende[ci === 1 ? 1 : 0]);
   const zw = P.gauben.filter((g) => g.art === 'zwerch' && g.seite === w.id && w.haupt); let summe = 0, unten = 0, nu = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const u = (i + 0.5) / px, z = y0 + (j + 0.5) / px, q = ort(w.r, u, -D.wand - 1), idx = j * W + i; let e = feld(q[0], q[1], z);
@@ -60,7 +60,7 @@ export function leuchtbild(P, flaeche, px = 4) {
       if (giebel) frei = weich((wert(d.licht, Math.abs(u - w.len / 2)) - h + 0.4) / 1.6);
       for (const g of zw) frei = Math.max(frei, weich((wert(g.d.licht, Math.abs(u - g.u)) - h + 0.4) / 1.6));
       e *= Math.max(frei, h < 0.5 ? 0.6 : 0);
-    } else if (w.anbau && w.anbau.art === 'quer') { const A = w.anbau, h = z - P.zT; if (h > -0.5) e *= w.lage === 'a' ? Math.max(weich((wert(A.d.licht, Math.abs(u - w.len / 2)) - h + 0.4) / 1.6), h < 0.5 ? 0.6 : 0) : h < 0.5 ? 0.6 : 0; } else if (w.anbau) { const A = w.anbau; e = (0.2 + e * 0.72) * weich((A.z + (A.form === 'pult' ? A.tief * Math.tan((A.neig * Math.PI) / 180) : A.form === 'sattel' ? 40 : 0) - z + 1) / 2); if (A.form === 'sattel' && w.lage === 'a' && z > A.z) e *= weich((wert(A.d.licht, Math.abs(u - w.len / 2)) - (z - A.z) + 0.4) / 1.6); }
+    } else if (w.anbau && w.anbau.art === 'quer') { const A = w.anbau, h = z - P.zT; if (h > -0.5) e *= w.lage === 'a' ? Math.max(weich((wert(A.d.licht, Math.abs(u - w.len / 2)) - h + 0.4) / 1.6), h < 0.5 ? 0.6 : 0) : h < 0.5 ? 0.6 : 0; } else if (w.anbau) { const A = w.anbau; e = (0.2 + e * 0.72) * weich((A.z + (A.form === 'pult' ? A.tief * Math.tan((A.neig * Math.PI) / 180) : w.lage === 'a' && ['sattel', 'krueppel'].includes(A.form) ? 40 : 0) - z + 1) / 2); if (['sattel', 'krueppel'].includes(A.form) && w.lage === 'a' && z > A.z) e *= weich((wert(A.d.licht, Math.abs(u - w.len / 2)) - (z - A.z) + 0.4) / 1.6); }
     const dt = Math.max(0, T[idx] - D.scheibe); let s = 0;
     for (let c = 0; c < 3; c++) { const v = 1 - Math.exp(-2.4 * e * WARM[c] * Math.exp(-ABS[c] * dt)); s += v; data[idx * 4 + c] = SRGB[Math.min(4095, (v * 4095) | 0)]; }
     data[idx * 4 + 3] = tag(1 - (D.wand - aussen[idx]) / 0.8); summe += s; if (z < 34) { unten += s; nu++; }

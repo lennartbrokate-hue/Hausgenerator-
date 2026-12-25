@@ -20,17 +20,23 @@ Daten der Adresssuche (nur auf Knopfdruck abgerufen)
   Nutzungsbedingungen: https://sgx.geodatenzentrum.de/public/gdz/lizenz/deu/nutzungsbedingungen_basemapde.pdf
   Auf der Seite sind „BKG“ und „CC BY 4.0“ wie dort verlangt verlinkt.
 - Geländehöhen (DGM5, Raster 5 m) aus basemap.de 3D: gleicher Anbieter, gleiche Lizenz, Daten verändert.
+- Gemessene Höhen (digitales Oberflächenmodell, Raster 1 m) zum Prüfen der Dachform, Daten verändert:
+  Mecklenburg-Vorpommern © GeoBasis-DE/M-V (Jahr), CC BY 4.0; Brandenburg und Berlin © GeoBasis-DE/LGB,
+  dl-de/by-2-0, und © Geoportal Berlin, dl-de/zero-2-0; Nordrhein-Westfalen Geobasis NRW, dl-de/zero-2-0
 - Adressen (Nominatim) und Straßen (Overpass): © OpenStreetMap-Mitwirkende, Open Database License 1.0
   (https://www.openstreetmap.org/copyright). Nutzungsregeln von Nominatim: höchstens eine Anfrage je
   Sekunde, keine Suche beim Tippen (https://operations.osmfoundation.org/policies/nominatim/).
 
 Bei Häusern aus der Adresssuche gehört die Zeile „© GeoBasis-DE / BKG (Jahr) (Daten verändert),
-CC BY 4.0“ zum Produkt, zum Beispiel auf den Beileger oder in die Artikelbeschreibung.
+CC BY 4.0“ zum Produkt, zum Beispiel auf den Beileger oder in die Artikelbeschreibung. Hat das
+Programm die Dachform mit den Höhen eines Landes verbessert, gehört auch deren Quelle dazu. Beides steht
+fertig im Prüfbericht.
 
 Testdaten im Ordner test/daten/
 -------------------------------
 - 10_695_895.glb.gz: eine Kachel der amtlichen 3D-Gebäude (Rostock), © GeoBasis-DE / BKG 2026, CC BY 4.0, unverändert
 - dgm5_15_17484_10509.webp: eine Kachel der Geländehöhen im selben Gebiet, © GeoBasis-DE / BKG 2026, CC BY 4.0, unverändert
+- dom1.json, dom1_*.bin.gz: erfundenes Höhenraster, von test/dom_bauen.mjs aus der Gebäudekachel gerechnet
 - strassen.json: Straßen im selben Gebiet, © OpenStreetMap-Mitwirkende, ODbL 1.0, gekürzt
 
 Übernommener Code
@@ -38,6 +44,7 @@ Testdaten im Ordner test/daten/
 - js/lib/ (Geometrie, Schrift, Prüfungen, STL, Bambu-Projektdatei) aus dem Figurengenerator
   (github.com/lennartbrokate-hue/congenial-disco) und dem Generator 3D-Shop
   (github.com/fbw159/Generator_3D-Shop) des 3D-Druckservice Rostock
-- js/adresse/geodesy.js, tiles3d.js, roofs.js und der Abruf in gebaeude.js aus dem Generator 3D-Shop
+- js/adresse/geodesy.js, tiles3d.js, roofs.js, tiff.js, der Abruf in gebaeude.js und die Adressen der
+  Höhendienste in dom.js aus dem Generator 3D-Shop
 
 Haustypen, Fassaden, Dächer, Bäume und Fensterbilder sind eigene Zeichnungen in js/haus/.

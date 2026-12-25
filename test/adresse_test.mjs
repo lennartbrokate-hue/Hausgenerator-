@@ -51,14 +51,15 @@ let gebaut = 0; for (const q of typ.slice(0, 40)) { const F = pruefen(modell(q.p
 // und wo nichts zusammenrücken musste, stimmen die Abstände.
 {
   const el = { addEventListener() {}, innerHTML: '', querySelector: () => ({}) }, S = new Adresssuche({ form: el, feld: el, ziel: el, melde() {}, nimm() {} }), f = G[0].faces[0][0]; S.G = G.map((g) => inMeter(g, f[0], f[1])); S.W = []; S.o = { text: '', strasse: '' };
-  const E = S.G.map((g, i) => { const Q = g.F.flatMap((q) => q[0]); return { i, art: gebaeudeart(S.einzeln(i)), A: S.einzeln(i), c: [0, 1].map((k) => Q.reduce((a, q) => a + q[k], 0) / Q.length) }; }), weit = (a, b) => Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]); let n = 0, fehlt = 0, wand = 0, genau = 0, daneben = 0, gebaut2 = 0; const zeit = [];
+  const E = S.G.map((g, i) => { const Q = g.F.flatMap((q) => q[0]); return { i, art: gebaeudeart(S.einzeln(i)), A: S.einzeln(i), c: [0, 1].map((k) => Q.reduce((a, q) => a + q[k], 0) / Q.length) }; }), weit = (a, b) => Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]); let n = 0, fehlt = 0, wand = 0, genau = 0, daneben = 0, gebaut2 = 0, paare = 0, gemischt = 0; const zeit = [];
   for (const h of E.filter((q) => q.art === 'haus' && Math.max(q.A.l, q.A.b) < 20)) {
     const nah = E.filter((q) => q !== h && weit(q, h) < (q.art === 'haus' ? 14 : 22)).sort((a, b) => weit(a, h) - weit(b, h)).slice(0, 5); if (!nah.length) continue; n++;
     S.waehle(h.i); S.gewaehlt = [h.i, ...nah.map((q) => q.i)]; S.rechne(); const t0 = performance.now(), p = normalize(S.angaben()), P = bauplan(p); zeit.push(performance.now() - t0); fehlt += p.neben.length - P.neben.length; wand += p.neben.filter((q) => q.an).length;
+    if (S.paar(h.i)) { paare++; if (!p.haus.echt || p.neben.some((q) => q.nr != null && S.paar(q.nr) && !q.haus.echt)) gemischt++; }
     if (!P.hinweise.some((x) => /näher beieinander/.test(x.text))) for (const B of P.neben) if (!B.q.an) { const d = Math.hypot(B.T.x / P.k - B.q.x, B.T.y / P.k - B.q.y); d < 0.5 ? genau++ : daneben++; }
     if (n % 6 === 0) { const F = pruefen(modell(p, { fein: true }), true); if (F.length) sag(false, `Haus ${h.i} mit ${p.neben.length} Nachbarn: ${F.join(', ')}`); else gebaut2++; freeAll(); }
   }
-  sag(n > 30 && !fehlt, `${n} Häuser mit Nachbarn ausgewählt, kein Gebäude fehlt`); sag(wand >= 15, `${wand} Nachbarhäuser Wand an Wand erkannt`); sag(daneben <= genau * 0.35, `Lage auf 0,5 m genau: ${genau} von ${genau + daneben} freistehenden Gebäuden, wo der Platz reicht`); sag(gebaut2 >= 5, `${gebaut2} Gruppen gebaut und geprüft`); sag(Math.max(...zeit) < 400, `Bauplan mit allen Gebäuden in höchstens ${Math.max(...zeit).toFixed(0)} ms`);
+  sag(n > 30 && !fehlt, `${n} Häuser mit Nachbarn ausgewählt, kein Gebäude fehlt`); sag(wand >= 15, `${wand} Nachbarhäuser Wand an Wand erkannt`); sag(paare > 10 && !gemischt, `Doppel- und Reihenhäuser aus einem Guss: ${paare - gemischt} von ${paare} Paaren wie in echt`); sag(daneben <= genau * 0.35, `Lage auf 0,5 m genau: ${genau} von ${genau + daneben} freistehenden Gebäuden, wo der Platz reicht`); sag(gebaut2 >= 5, `${gebaut2} Gruppen gebaut und geprüft`); sag(Math.max(...zeit) < 400, `Bauplan mit allen Gebäuden in höchstens ${Math.max(...zeit).toFixed(0)} ms`);
 }
 // Haustür und Fassungen: jedes Wohnhaus mit seinen nächsten Nachbarn übernehmen wie auf der Seite. Jedes Haus bekommt eine Tür, der
 // Wechsel zwischen „Wie in echt“ und „Vereinfacht“ hin und zurück ändert nichts, und wo Straßen da sind, zeigt die Tür dorthin.

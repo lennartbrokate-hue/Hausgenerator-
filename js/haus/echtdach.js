@@ -231,6 +231,7 @@ function plattenumriss(T) {
     else if (e.d < 0) { const x = (s) => (s < -0.05 ? 0.02 : s > 0.05 ? T.o + 1.5 : 0.4); weg.push(poly2([streifen(e, e.d, 1, x(e.vor ? kreuz(e.vor.u, e.u) : 1), x(e.nach ? kreuz(e.u, e.nach.u) : 1))])); } // an vorspringenden Ecken auch durch den Überstand daneben, an einspringenden nicht in die Platte
   }
   for (const R of T.hoeher || []) weg.push(offset2(poly2(R), LUFT)); // an spitzen Ecken reicht der Überstand sonst in die höhere Wand daneben
+  for (const Q of T.wandlinien || []) weg.push(poly2([Q]));
   return diff2(union2(L), union2(weg));
 }
 /** Ring auf den Wandkronen in der Plattenebene: Feder (spiel = 0) oder Nut; an fremden Wänden fehlt er. */

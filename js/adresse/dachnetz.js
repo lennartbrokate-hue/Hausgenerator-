@@ -135,9 +135,9 @@ function richteAus(N) {
 }
 /** Innere Ecken dorthin schieben, wo sich die Dachebenen wirklich schneiden. Außenecken gleiten nur längs ihrer Wand. */
 function schneide(N) {
-  const { gegen, M } = kantenkarte(N), G = N.V.map(() => []);
+  const { gegen } = kantenkarte(N), G = N.V.map(() => []);
   N.F.forEach((f, i) => { for (const [a, b] of kanten(f)) { const j = gegen(a, b), A = N.V[a], B = N.V[b], l = laenge(N, a, b); if (l < 1e-6) continue; if (j == null) { const n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l], c = -(n[0] * A[0] + n[1] * A[1]); for (const v of [a, b]) G[v].push([n[0], n[1], c, 9]); continue; } if (j < i) continue;
-    const e = f.e, g = N.F[j].e, d = [e[0] - g[0], e[1] - g[1], e[2] - g[2]], s = Math.hypot(d[0], d[1]); if (s < 0.08 || Math.max(Math.abs(hoehe(e, A) - hoehe(g, A)), Math.abs(hoehe(e, B) - hoehe(g, B))) > STUFE) continue; for (const v of [a, b]) G[v].push([d[0] / s, d[1] / s, d[2] / s, 1]); } }); void M;
+    const e = f.e, g = N.F[j].e, d = [e[0] - g[0], e[1] - g[1], e[2] - g[2]], s = Math.hypot(d[0], d[1]); if (s < 0.08 || Math.max(Math.abs(hoehe(e, A) - hoehe(g, A)), Math.abs(hoehe(e, B) - hoehe(g, B))) > STUFE) continue; for (const v of [a, b]) G[v].push([d[0] / s, d[1] / s, d[2] / s, 1]); } });
   N.V = N.V.map((p, v) => { if (!G[v].some((g) => g[3] === 1)) return p; let [a, b, c, r, s] = [0.02, 0, 0.02, 0.02 * p[0], 0.02 * p[1]]; for (const [x, y, d, w] of G[v]) { a += w * x * x; b += w * x * y; c += w * y * y; r -= w * x * d; s -= w * y * d; } const D = a * c - b * b; if (D < 1e-9) return p; const q = [(r * c - b * s) / D, (a * s - b * r) / D]; return Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.45 ? q : p; });
 }
 

@@ -3,6 +3,7 @@
 import { collectContents, parseContent } from './tiles3d.js';
 import { ecefToGeo } from './geodesy.js';
 import { mergeRoofFaces } from './roofs.js';
+import { landVon } from './dom.js';
 
 const D2R = Math.PI / 180;
 export const QUELLE = {
@@ -26,10 +27,10 @@ let zuletzt = 0; // Nominatim erlaubt höchstens eine Anfrage je Sekunde
 async function nominatim(frage) {
   await warte(Math.max(0, zuletzt + 1100 - Date.now())); zuletzt = Date.now(); const r = await hole(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: 'jsonv2', countrycodes: 'de', 'accept-language': 'de', ...frage })}`, { init: { headers: { Accept: 'application/json' } }, zeit: 15000 }); return r.json();
 }
-/** Adresse über Nominatim suchen: [{ text, lat, lon, genau, strasse, ort }]. Nur auf Knopfdruck, nie beim Tippen (Nutzungsregeln). */
+/** Adresse über Nominatim suchen: [{ text, lat, lon, genau, strasse, ort, land }]. Nur auf Knopfdruck, nie beim Tippen (Nutzungsregeln). */
 export async function adresse(q) {
   const L = await nominatim({ q, addressdetails: 1, limit: 5 });
-  return L.map((o) => { const a = o.address || {}, ort = a.city || a.town || a.village || a.municipality || a.hamlet || '', kurz = [[a.road || a.pedestrian || a.hamlet, a.house_number].filter(Boolean).join(' '), [a.postcode, ort].filter(Boolean).join(' ')].filter(Boolean).join(', '); return { text: kurz || o.display_name, lat: +o.lat, lon: +o.lon, genau: !!a.house_number, strasse: a.road || a.pedestrian || '', nummer: a.house_number || '', ort }; }).filter((o, i, A) => A.findIndex((x) => x.text === o.text) === i);
+  return L.map((o) => { const a = o.address || {}, ort = a.city || a.town || a.village || a.municipality || a.hamlet || '', kurz = [[a.road || a.pedestrian || a.hamlet, a.house_number].filter(Boolean).join(' '), [a.postcode, ort].filter(Boolean).join(' ')].filter(Boolean).join(', '); return { text: kurz || o.display_name, lat: +o.lat, lon: +o.lon, genau: !!a.house_number, strasse: a.road || a.pedestrian || '', nummer: a.house_number || '', ort, land: landVon(a) }; }).filter((o, i, A) => A.findIndex((x) => x.text === o.text) === i);
 }
 
 /**

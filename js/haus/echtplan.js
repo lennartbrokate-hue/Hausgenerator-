@@ -132,21 +132,21 @@ function dachplan1(N, { k, o, deckung, nachbar = () => 0 }, ohne) {
     T.oben = Math.max(...flaechen.flatMap((f) => f.P[0].map((p) => hoehe(f.e, p)))); T.flaeche = T.ringe.reduce((s, r) => s + inhalt(r), 0); return T;
   });
   for (const T of teile) if (T.typ === 'kappe') { ruecksprunge(T, k, o); stufenwaende(T, k); }
-  const E = { N, teile, nr };
+  const E = { N, teile, nr }, steilUeber = (t) => Math.min(o, (0.55 * k) / Math.max(t, 0.1)); // an sehr steilen Flächen (Mansarddach unten) steht das Dach weniger über, sonst hinge seine Kante weit unter der Wandkrone
   // Bleibt unter einem Überstand (Tiefe d) genug Luft über den niedrigeren Dächern daneben? unten(x, y): seine Unterseite. An
   // einer Außenkante liegt daneben höchstens ein Dach hinter einem schmalen Spalt; an ihren Enden darf eine Wand quer stehen
   const freiUeber = (T, e, d, unten) => { const frei = e.nb == null, r = frei ? -d - 0.8 : d; if (teile.length < 2) return true; for (let s = -r; s <= e.len + r + 1e-6; s += Math.max(1, (e.len + 2 * r) / 40)) for (let w = frei ? 0.1 : 0.4; w <= d + (frei ? 0.4 : 0.8); w += frei ? 0.5 : 0.9) { const [x, y] = plus(e.A, s, e.u, w, e.n); for (const T2 of teile) if (T2 !== T) for (const f of T2.flaechen) if (drin([x, y], f.P) && hoehe(f.e, [x, y]) + 1.0 > unten(x, y)) return false; } return true; };
   for (const T of teile) {
     if (T.typ === 'platte') { // liegend gedruckt, Überstand rundum
-      const f = T.flaechen[0], flach = f.t < 1e-6, oT = flach ? Math.min(o, 0.14 * k) : o, dz = tiefer(PLATTE, f.t); T.p = Math.atan(f.t) / RAD; T.o = oT; T.deckung = flach ? 'glatt' : deckung; T.dz = dz;
-      for (const e of T.rand) { e.d = e.art === 'wand' ? -LUFT_STUFE - Math.max(0, e.gi) * PLATTE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : oT; if (e.art !== 'wand' && (e.nb != null || e.d > 0) && !freiUeber(T, e, oT, (x, y) => hoehe(f.e, [x, y]) - dz)) e.d = -Math.max(0, e.gi) * PLATTE / Math.hypot(1, f.t); e.oa = e.za - dz; e.ob = e.zb - dz; }
+      const f = T.flaechen[0], flach = f.t < 1e-6, oT = flach ? Math.min(o, 0.14 * k) : steilUeber(f.t), dz = tiefer(PLATTE, f.t); T.p = Math.atan(f.t) / RAD; T.o = oT; T.deckung = flach ? 'glatt' : deckung; T.dz = dz;
+      for (const e of T.rand) { e.d = e.art === 'wand' ? -LUFT_STUFE - (Math.max(0, e.gi) * PLATTE) / Math.hypot(1, f.t) : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : oT; if (e.art !== 'wand' && (e.nb != null || e.d > 0) && !freiUeber(T, e, oT, (x, y) => hoehe(f.e, [x, y]) - dz)) e.d = -Math.max(0, e.gi) * PLATTE / Math.hypot(1, f.t); e.oa = e.za - dz; e.ob = e.zb - dz; }
       T.zB = Math.min(...T.rand.map((e) => Math.min(e.oa, e.ob))); continue;
     }
     T.o = o; T.zelte = []; const alle = [...T.rand, ...T.innen];
     // Giebel: Überstand nur bei steilen Dächern, sonst steht die Wand bündig bis über die Ziegel; gleich für alle Kanten einer Giebelwand. Endet ein steiles Dach oben an einem anderen Dachteil, deckt es die Wand dort zu
-    const giebel = alle.filter((e) => e.art === 'giebel' || e.art === 'hoch'); for (const e of giebel) e.steil = e.art === 'hoch' ? e.nb != null && e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) : (e.brand ? e.f.t >= Math.tan(22 * RAD) : e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) && o > 0.4); // am Nachbarhaus geht die Dachhaut bis an die Außenseite der Wand durch, nur bei flachen Dächern bleibt sie als Brandwand sichtbar
-    for (let i = 0; i < 3; i++) for (const e of giebel) for (const g of giebel) if (e !== g && (e.b === g.a || e.a === g.b) && skal(e.u, g.u) > 0.99 && !g.steil) e.steil = false;
-    for (const e of alle) e.d = e.art === 'wand' ? -LUFT_STUFE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : e.art === 'traufe' ? o : e.steil && e.art !== 'hoch' ? Math.max(1.2, o) : 0;
+    const giebel = alle.filter((e) => e.art === 'giebel' || e.art === 'hoch'); for (const e of giebel) e.steil = e.art === 'hoch' ? e.nb != null && e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) : e.f.t >= Math.tan(22 * RAD), e.weit = !e.brand && e.f.t >= Math.tan((D.giebelAb - 0.6) * RAD) && o > 0.4; // steil: Die Dachhaut geht bis an die Außenseite der Wand durch, nur auf flachen Dächern bleibt die Wand als Kante sichtbar. weit: mit Überstand
+    for (let i = 0; i < 3; i++) for (const e of giebel) for (const g of giebel) if (e !== g && (e.b === g.a || e.a === g.b) && skal(e.u, g.u) > 0.99) { if (!g.steil) e.steil = false; if (!g.weit) e.weit = false; }
+    for (const e of alle) e.d = e.art === 'wand' ? -LUFT_STUFE : e.brand || ohne.has(`${e.a},${e.b}`) ? 0 : e.art === 'traufe' ? steilUeber(e.gi) : e.steil && e.weit ? Math.max(1.2, o) : 0;
     for (const e of giebel) if (e.steil && e.d > 0 && e.gi > 0 && Math.abs(e.gu) < Math.tan((D.giebelAb - 0.6) * RAD)) e.d = 0; // fällt das Dach dort auch nach außen, hinge ein Überstand beim Drucken in der Luft
     const traufen = T.rand.filter((e) => e.art === 'traufe' && !e.schief), tief = () => Math.min(...traufen.map((e) => (e.za + e.zb) / 2 - e.d * e.gi)); let c0 = 0;
     // Höhere Traufen tragen beim Drucken einen Keil aus 40° unter sich: Damit er schlank bleibt, stehen sie nur wenig über
@@ -231,6 +231,7 @@ function waendeEcht(P) {
   }
   // Eine Wand über mehrere fast gerade Kanten steht bis zu einem halben Millimeter neben ihnen: rein, raus. Und sie greift am Ende in die Wand daneben: vonA, bisB
   for (const w of W0) w.segmente.forEach(({ e }, i, L) => { const D2 = [e.A, e.B].map((V) => skal([V[0] - w.r.o[0], V[1] - w.r.o[1]], w.r.n)); Object.assign(e, { rein: Math.max(0, ...D2), raus: Math.max(0, ...D2.map((d) => -d)), vonA: i ? 0 : Math.max(0, -w.kurz[0]), bisB: i < L.length - 1 ? 0 : Math.max(0, -w.kurz[1]) }); });
+  for (const w of W0) for (const { e, u0, u1 } of w.segmente) if (e.nb != null && e.raus > 0.02) (E.teile[e.nb].wandlinien ||= []).push([ort(w.r, u0, -1), ort(w.r, u0, LUFT_STUFE), ort(w.r, u1, LUFT_STUFE), ort(w.r, u1, -1)]); // so weit hält eine flache Platte daneben Abstand
   haengewaende(W0, P); for (const q of P.pflock) if (q.w && q.w[0].segmente[q.w[0].segmente.length - 1].e.innen && q.w[1].segmente[0].e.innen) { q.innen = true; P.fuesse.push(q.Q); } // Knick zwischen zwei Innenwänden: Der Pflock steht als Säule auf dem Boden
   for (const q of P.pflock) if (q.w) { const [a, b] = q.w, za = zT + a.oben[a.oben.length - 1][1], zb = zT + b.oben[0][1], h = (w, i) => { const g = i ? w.segmente[w.segmente.length - 1] : w.segmente[0]; return g.e.schraeg ? W * Q40 + 0.2 : 0; }; q.z = Math.min(za - h(a, 1), zb - h(b, 0)) - 0.02; }
   return W0;
@@ -306,8 +307,8 @@ function anschluesse(P) {
 // ---------------------------------------------------------------------------
 // Rohbau
 // ---------------------------------------------------------------------------
-/** Punkte am Dachrand: bis zur Höhe z darf dort das Gelände reichen, dann bleibt gut ein halber Meter Wand unter der Traufe zu sehen. k: Einheiten je Meter. */
-export const dachrand = (N, ueber, k) => { const o = (ueber + 0.1) * k; return N.F.flatMap((f) => f.R[0].map((i) => { const [x, y] = N.V[i]; return { p: [x + Math.sign(x) * o, y + Math.sign(y) * o], z: hoehe(f.e, N.V[i]) - 0.95 * k - ueber * k * Math.min(1.5, Math.hypot(f.e[0], f.e[1])) }; })); };
+/** Punkte am Dachrand: bis zur Höhe z darf dort das Gelände reichen, dann bleibt gut ein halber Meter Wand unter der Traufe zu sehen. k: Einheiten je Meter, mm: Einheiten je Millimeter im Druck. Sehr steile Flächen sind senkrecht gemessen dicker. */
+export const dachrand = (N, ueber, k, mm = 1) => { const o = (ueber + 0.1) * k; return N.F.flatMap((f) => { const t = Math.hypot(f.e[0], f.e[1]), ab = 0.95 * k + ueber * k * Math.min(1.5, t) + (t > 1.2 ? PLATTE * (Math.hypot(1, t) - 1) * mm : 0); return f.R[0].map((i) => { const [x, y] = N.V[i]; return { p: [x + Math.sign(x) * o, y + Math.sign(y) * o], z: hoehe(f.e, N.V[i]) - ab }; }); }); };
 /**
  * So tief liegt der unterste Punkt am Haus unter dem Rasen vor der Haustür: Dort zählen die amtlichen Höhen ab 0. Über der
  * Haustür bleiben mindestens 2,35 m Wand. jetzt: Gelände im Modell, wenn es vom gemessenen abweicht (von Hand eingestellt).

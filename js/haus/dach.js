@@ -4,7 +4,7 @@
 // dem Druckbett; alle Decken im Inneren steigen mit mindestens 40° und brauchen keine Stützen.
 import { DRUCK as D, zufall } from '../params.js';
 import { poly2, rechteck, rechtecke, union2, diff2, inter2, offset2, istLeer, leer2, prisma, quader, huelle, union3, diff3, inter3, lege, schiebe3, leer3 } from '../lib/geo.js';
-import { wert, einhuellende, giebelUmriss, rahmen, ort } from './plan.js';
+import { wert, einhuellende, giebelUmriss, rahmen, ort, vorsprung } from './plan.js';
 import { KLICK } from './fenstermasse.js';
 
 const W = D.wand, S = D.dachSpiel, BRUECKE = 0.8;
@@ -41,8 +41,8 @@ function zacken(linien, lv, st) {
 function xEnde(d, i, z) {
   const e = d.ende[i];
   if (e === 'walm') return rBei(d.xaussen, z);
-  if (e === 'ueber') return d.a + d.og; if (e === 'nachbar') return d.a;
-  if (e === 'krueppel') return z <= d.kw.z ? d.a + d.og : d.a + d.og - (z - d.kw.z) / d.kw.t;
+  if (e === 'ueber') return d.a + d.og; if (e === 'glatt') return d.a;
+  if (e === 'krueppel') { const q = d.kw[i]; return z <= q.z ? d.a + q.og : d.a + q.og - (z - q.z) / q.t; }
   if (e === 'buendig') return d.a - W - S;
   return d.a - 0.3; // Anschluss an eine Wand
 }
@@ -75,7 +75,7 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
   // Walme: Profil quer dazu, gleiche Reihen
   const walmPkt = (i) => {
     if (d.ende[i] === 'walm') return [[d.a + d.o, 0], ...zacken(d.xaussen, lv, st)];
-    if (d.ende[i] === 'krueppel') { const l2 = [d.kw.z, ...lv.filter((z) => z > d.kw.z + 0.3)], r0 = d.a + d.og; return [[r0, 0], ...zacken([{ r0, z0: d.kw.z, t: d.kw.t }], l2, st)]; }
+    if (d.ende[i] === 'krueppel') { const q = d.kw[i], l2 = [q.z, ...lv.filter((z) => z > q.z + 0.3)], r0 = d.a + q.og; return [[r0, 0], ...zacken([{ r0, z0: q.z, t: q.t }], l2, st)]; }
     return null;
   };
   const wl = walmPkt(0), wr = walmPkt(1);
@@ -91,7 +91,7 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
     const deckel = d.schief && linien === d.xaussen ? wert(d.xaussen, -d.a) : Infinity, seg = d.knick && linien.length > 1 ? [[d.c0, d.knick.z], [d.knick.z, d.hf]] : [[zVon, zBis]];
     for (const [z0, z1a] of seg) {
       const z1 = Math.min(z1a, deckel); if (z1 < z0 + 0.5) continue; const r0 = rBei(linien, z0 + 1e-6), r1 = rBei(linien, z1 - 1e-6), l = Math.hypot(r0 - r1, z1 - z0), s = (z1 - z0) / l, c = (r0 - r1) / l;
-      const zs = [z0, ...(d.kw && z0 < d.kw.z && z1 > d.kw.z ? [d.kw.z] : []), z1], re = zs.map((z) => [breite(1, z), (z - z0) / s]), li = zs.map((z) => [-breite(0, z), (z - z0) / s]);
+      const zs = [z0, ...[...new Set((d.kw || []).filter((q) => q && z0 < q.z && z1 > q.z).map((q) => q.z))].sort((a, b) => a - b), z1], re = zs.map((z) => [breite(1, z), (z - z0) / s]), li = zs.map((z) => [-breite(0, z), (z - z0) / s]);
       const vA = re[0][1], vE = re[re.length - 1][1], F = d.schief ? inter2(poly2([[[-999, vA], ...re, [-999, vE]]]), poly2([[[999, vE], ...li.slice().reverse(), [999, vA]]])) : poly2([[...re, ...li.reverse()]]); if (istLeer(F)) continue;
       const m = muster(d, F, lv.filter((z) => z >= z0 - 1e-6 && z <= z1 + 1e-6).map((z) => (z - z0) / s), Math.max(...re.map((q) => q[0]), 1), start + Math.round(n[0] * 3 + n[1] * 7));
       const V = [-n[0] * c, -n[1] * c, s], N = [n[0] * s, n[1] * s, c], o = [n[0] * r0, n[1] * r0, z0];
@@ -105,7 +105,7 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
   for (const i of [0, 1]) {
     const n = i ? [1, 0] : [-1, 0], u = i ? [0, 1] : [0, -1];
     if (d.ende[i] === 'walm') flaeche(n, u, d.xaussen, (j, z) => rBei(d.aussen, z));
-    else if (d.ende[i] === 'krueppel') { const g = [{ r0: d.a + d.og, z0: d.kw.z, t: d.kw.t }]; flaeche(n, u, g, (j, z) => rBei(d.aussen, z), d.kw.z, d.hf); }
+    else if (d.ende[i] === 'krueppel') { const q = d.kw[i], g = [{ r0: d.a + q.og, z0: q.z, t: q.t }]; flaeche(n, u, g, (j, z) => rBei(d.aussen, z), q.z, d.hf); }
   }
   if (weg.length) K = diff3(K, union3(weg));
   // First und Grate
@@ -114,15 +114,15 @@ export function dachkoerper(d, x0 = -Infinity, x1 = Infinity, start = 5) {
   if (f1 - f0 > 0.4) balken.push(gratbalken([f0, 0, d.hf], [f1, 0, d.hf], [0, 1], tf, fb, fh));
   if (!reet) for (const i of [0, 1]) {
     if (d.ende[i] !== 'walm' && d.ende[i] !== 'krueppel') continue;
-    const e = i ? 1 : -1, zs = d.ende[i] === 'krueppel' ? [d.kw.z, d.hf] : [d.c0, ...(d.knick ? [d.knick.z] : []), d.hf];
+    const e = i ? 1 : -1, zs = d.ende[i] === 'krueppel' ? [d.kw[i].z, d.hf] : [d.c0, ...(d.knick ? [d.knick.z] : []), d.hf];
     for (let j = 0; j + 1 < zs.length; j++) for (const g of [-1, 1]) {
-      const P = [zs[j], zs[j + 1]].map((z, q) => [e * halb(xEnde(d, i, z + (q ? -1e-5 : 1e-5))), g * rBei(d.aussen, z + (q ? -1e-5 : 1e-5)), z]), dx = P[0][0] - P[1][0], dy = P[0][1] - P[1][1], l = Math.hypot(dx, dy), g0 = -e * (d.ende[1 - i] === 'nachbar' ? d.a : d.a - W - S - 0.4); if (d.schief && e * P[1][0] < e * g0) { const t = (P[0][0] - g0) / dx; if (t < 0.02) continue; P[1] = P[0].map((v, q) => v + (P[1][q] - v) * t); } // bis zur Brandwand
+      const P = [zs[j], zs[j + 1]].map((z, q) => [e * halb(xEnde(d, i, z + (q ? -1e-5 : 1e-5))), g * rBei(d.aussen, z + (q ? -1e-5 : 1e-5)), z]), dx = P[0][0] - P[1][0], dy = P[0][1] - P[1][1], l = Math.hypot(dx, dy), g0 = -e * (d.ende[1 - i] === 'glatt' ? d.a : d.ende[1 - i] === 'wand' ? d.a - 0.4 : d.a - W - S - 0.4); if (d.schief && e * P[1][0] < e * g0) { const t = (P[0][0] - g0) / dx; if (t < 0.02) continue; P[1] = P[0].map((v, q) => v + (P[1][q] - v) * t); } // bis zur Brandwand
       if (l < 0.5) continue;
       const q = [-dy / l, dx / l], t1 = d.knick ? d.aussen[j].t : d.aussen[0].t; balken.push(gratbalken(P[0], P[1], q, t1 * Math.abs(q[1]), 1.2, 0.7));
     }
   }
   if (!dazu.length && !balken.length) return K;
-  const g = (i) => (d.ende[i] === 'nachbar' || (d.schief && d.ende[i] === 'buendig') ? d.a : 999); return inter3(union3([K, ...dazu, ...balken]), quader(-g(0), -999, 0, g(1), 999, 999)); // Gratbalken enden an der gemeinsamen Wand
+  const g = (i) => (d.ende[i] === 'glatt' || (d.schief && (d.ende[i] === 'buendig' || (d.ende[i] === 'krueppel' && !d.kw[i].og))) ? d.a : d.schief && d.ende[i] === 'wand' ? d.a - 0.3 : 999); return inter3(union3([K, ...dazu, ...balken]), quader(-g(0), -999, 0, g(1), 999, 999)); // Gratbalken enden an der gemeinsamen Wand
 }
 
 /** Lichtraum unter dem Dach (nach unten offen). */
@@ -137,9 +137,9 @@ export function lichtraum(d, x0 = -Infinity, x1 = Infinity) {
   for (const i of [0, 1]) {
     let L = null;
     if (d.ende[i] === 'walm') L = d.xlicht;
-    else if (d.ende[i] === 'krueppel') { const t = Math.max(d.kw.t, 0.84); const z0 = d.kw.z - d.H * Math.hypot(1, d.kw.t), rTop = d.a + d.og - (d.hf - d.kw.z) / d.kw.t; L = d.kw.t >= 0.84 ? [{ r0: d.a + d.og, z0, t }] : [{ r0: rTop, z0: z0 + (d.a + d.og - rTop) * d.kw.t, t }]; }
+    else if (d.ende[i] === 'krueppel') { const q = d.kw[i], t = Math.max(q.t, 0.84), z0 = q.z - d.H * Math.hypot(1, q.t), rTop = d.a + q.og - (d.hf - q.z) / q.t; L = q.t >= 0.84 ? [{ r0: d.a + q.og, z0, t }] : [{ r0: rTop, z0: z0 + (d.a + q.og - rTop) * q.t, t }]; }
     if (!L) { grenze.push(null); continue; }
-    const pts = einhuellende(L, d.ende[i] === 'walm' ? Math.max(d.fx, -X[1 - i] - 2) : 0, X[i] + 2).filter((q) => q[1] > -3); grenze.push(pts);
+    const pts = einhuellende(L, d.ende[i] === 'walm' ? Math.max(d.fx, -X[1 - i] - 2) : d.schief ? Math.max(-X[1 - i] - 2, Math.min(0, L[0].r0 - (d.hf - L[0].z0) / L[0].t)) : 0, X[i] + 2).filter((q) => q[1] > -3); grenze.push(pts);
   }
   if (grenze[0] || grenze[1]) {
     const h = d.hf + 5, seite = (g, X0) => (g ? [[g[g.length - 1][0], -3], ...g.slice().reverse(), [g[0][0], h]] : [[X0 + 3, -3], [X0 + 3, h]]);
@@ -152,16 +152,16 @@ export function lichtraum(d, x0 = -Infinity, x1 = Infinity) {
 function giebelschlitz(d, i) {
   const e = d.ende[i];
   if (e === 'buendig') return i ? quader(d.a - W - S, -d.b - S, -1, d.a + 1, d.b + S, d.hf + 9) : quader(-d.a - 1, -d.b - S, -1, -d.a + W + S, d.b + S, d.hf + 9);
-  const g = giebelUmriss(d, i); if (g.length < 2) return null;
+  const g = giebelUmriss(d, i), og = vorsprung(d, i), q = d.kw && d.kw[i]; if (g.length < 2) return null;
   const rand = Math.max(...g.map((q) => q[0])), breit = rand >= d.b - 1e-6 ? d.b + S : rand;
   // Über der flachen Wandkrone beim Krüppelwalm muss die Düse bis 36 mm frei überbrücken: dort mehr Luft, falls die Brücke durchhängt
-  const luft = (z) => (e === 'krueppel' && z > d.kw.wand - 1e-6 ? BRUECKE : 0.25);
+  const luft = (z) => (e === 'krueppel' && z > q.wand - 1e-6 ? BRUECKE : 0.25);
   const P = [[-breit, -1], [breit, -1], ...g.slice().reverse().map(([r, z]) => [Math.abs(r) >= rand - 1e-6 ? Math.sign(r) * breit : r, z + luft(z)])];
-  let K = laengsX(poly2([P]), i ? d.a - W - S : -d.a - d.og - 2, i ? d.a + d.og + 2 : -d.a + W + S);
+  let K = laengsX(poly2([P]), i ? d.a - W - S : -d.a - og - 2, i ? d.a + og + 2 : -d.a + W + S);
   if (e === 'krueppel') { // unter dem Krüppelwalm steigt der Freiraum nach außen unter 45°
-    const s = i ? 1 : -1, z = d.kw.wand + BRUECKE, gg = giebelUmriss({ ...d, ende: ['ueber', 'ueber'] }, i), P2 = [[-breit, -1], [breit, -1], ...gg.slice().reverse().map(([r, zz]) => [Math.abs(r) >= rand - 1e-6 ? Math.sign(r) * breit : r, zz + 0.25])];
-    const x0 = d.a + S, schraeg = poly2([[[x0 - 0.05, -2], [d.a + d.og + 3, -2], [d.a + d.og + 3, z + d.og + 3 - S], [x0 - 0.05, z - 0.05]].map(([x, zz]) => [s * x, zz])]);
-    K = union3([inter3(K, quader(Math.min(s * (d.a - W - S), s * x0), -999, -9, Math.max(s * (d.a - W - S), s * x0), 999, 999)), inter3(laengsX(poly2([P2]), i ? x0 - 0.05 : -d.a - d.og - 2, i ? d.a + d.og + 2 : -x0 + 0.05), laengsY(schraeg, -d.b - 3, d.b + 3))]);
+    const s = i ? 1 : -1, z = q.wand + BRUECKE, gg = giebelUmriss({ ...d, ende: ['ueber', 'ueber'] }, i), P2 = [[-breit, -1], [breit, -1], ...gg.slice().reverse().map(([r, zz]) => [Math.abs(r) >= rand - 1e-6 ? Math.sign(r) * breit : r, zz + 0.25])];
+    const x0 = d.a + S, schraeg = poly2([[[x0 - 0.05, -2], [d.a + og + 3, -2], [d.a + og + 3, z + og + 3 - S], [x0 - 0.05, z - 0.05]].map(([x, zz]) => [s * x, zz])]);
+    K = union3([inter3(K, quader(Math.min(s * (d.a - W - S), s * x0), -999, -9, Math.max(s * (d.a - W - S), s * x0), 999, 999)), inter3(laengsX(poly2([P2]), i ? x0 - 0.05 : -d.a - og - 2, i ? d.a + og + 2 : -x0 + 0.05), laengsY(schraeg, -d.b - 3, d.b + 3))]);
   }
   return K;
 }
@@ -245,7 +245,7 @@ export const SCHNEE = { dick: 0.8, ab: 5.0, platte: 2.2, aufPlatte: 1.2 }; // Sc
 /** Dach unter Schnee: gleiche Form, glatt und rundum um die Schneehöhe angehoben. Unten beginnt der Schnee mit einer Schräge von 45°. */
 function verschneit(d, ab) {
   const hub = (g) => ({ ...g, z0: g.z0 + SCHNEE.dick * Math.hypot(1, g.t) }), D2 = { ...d, schnee: true, deckung: 'glatt', aussen: d.aussen.map(hub), hf: d.hf + SCHNEE.dick * Math.hypot(1, d.aussen[d.aussen.length - 1].t) };
-  if (d.xaussen) D2.xaussen = d.xaussen.map(hub); if (d.kw) D2.kw = { ...d.kw, z: d.kw.z + SCHNEE.dick * Math.hypot(1, d.kw.t) }; if (d.knick) { const [g, q] = D2.aussen, r = (g.z0 + g.r0 * g.t - q.z0 - q.r0 * q.t) / (g.t - q.t); D2.knick = { r, z: wert(D2.aussen, r) }; }
+  if (d.xaussen) D2.xaussen = d.xaussen.map(hub); if (d.kw) D2.kw = d.kw.map((q) => q && { ...q, z: q.z + SCHNEE.dick * Math.hypot(1, q.t) }); if (d.knick) { const [g, q] = D2.aussen, r = (g.z0 + g.r0 * g.t - q.z0 - q.r0 * q.t) / (g.t - q.t); D2.knick = { r, z: wert(D2.aussen, r) }; }
   const y = rBei(d.aussen, ab), x = [0, 1].map((i) => (d.ende[i] === 'walm' ? rBei(d.xaussen, ab) : 400)), H = 400, K = [];
   for (const [z, e] of [[ab, 0], [ab + H, H]]) for (const [sx, xx] of [[-1, x[0]], [1, x[1]]]) for (const sy of [-1, 1]) K.push([sx * (xx + e), sy * (y + e), z]);
   return { D2, kegel: huelle(K) };
@@ -258,7 +258,7 @@ function verschneit(d, ab) {
 export function kappe(d, { gauben = [], kamin = null, start = 5, fenster = [], schnee = 0 } = {}) {
   const r = rahmen(-d.a, -d.b, d.a, d.b), RK = [r.v, r.r, r.h, r.l], weiss = [], weg = [lichtraum(d), federn(d, 0.25)], dach = (q, x0, x1, st, wo = (m) => m) => { dazu.push(wo(dachkoerper(q, x0, x1, st))); if (schnee) { const { D2, kegel } = verschneit(q, schnee); weiss.push(wo(inter3(dachkoerper(D2, x0, x1, st), kegel))); } }, dazu = [];
   dach(d, -Infinity, Infinity, start); const beide = (...L) => { dazu.push(...L); weiss.push(...L); };
-  for (const i of [0, 1]) if (['ueber', 'buendig', 'krueppel', 'nachbar'].includes(d.ende[i])) { const s = giebelschlitz(d, i); if (s) weg.push(s); }
+  for (const i of [0, 1]) if (['ueber', 'buendig', 'krueppel', 'glatt'].includes(d.ende[i])) { const s = giebelschlitz(d, i); if (s) weg.push(s); }
   if (kamin) { const zmin = wert(d.aussen, Math.abs(kamin.y) + kamin.t / 2), z2 = d.xaussen ? Math.min(zmin, wert(d.xaussen, Math.abs(kamin.x) + kamin.b / 2)) : zmin; beide(schornstein(kamin.x, kamin.y, kamin.b, kamin.t, Math.max(0, z2 - 1.2), kamin.hoch)); }
   for (const G of gauben) {
     const q = RK[G.ci];
